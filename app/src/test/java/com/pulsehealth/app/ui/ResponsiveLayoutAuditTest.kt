@@ -187,7 +187,7 @@ class ResponsiveLayoutAuditTest {
 
     @Test
     @Config(sdk = [35], qualifiers = "w360dp-h800dp")
-    fun compactPhone_categoryFilterPills_allRenderWithoutClipping() {
+    fun compactPhone_fixedHeader_rendersWithoutClipping() {
         val state = DashboardUiState(
             metrics = DashboardMetrics.demo(),
             selectedRange = TimeRange.TODAY,
@@ -210,13 +210,12 @@ class ResponsiveLayoutAuditTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("All category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Activity category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Vitals category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Heart category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Sleep category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Water category filter").assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Meds category filter").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pulse").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Summary").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Today range").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Week range").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Month range").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Open profile and settings").assertIsDisplayed()
     }
 
     @Test

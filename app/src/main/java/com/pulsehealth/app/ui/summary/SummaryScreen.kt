@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -30,7 +31,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Whatshot
@@ -45,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.pulsehealth.app.data.DashboardMetrics
 import com.pulsehealth.app.data.DashboardUiState
 import com.pulsehealth.app.data.DataSource
@@ -95,8 +97,6 @@ import com.pulsehealth.app.ui.theme.WaterBlue
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-private val FilterCategories = listOf("All", "Activity", "Vitals", "Heart", "Sleep", "Water", "Meds")
-
 @Composable
 fun SummaryScreen(
     state: DashboardUiState,
@@ -124,7 +124,10 @@ fun SummaryScreen(
     var showHydrationLogger by remember { mutableStateOf(false) }
     var showMealLogger by remember { mutableStateOf(false) }
     var selectedMealTypeForLogging by remember { mutableStateOf(MealType.LUNCH) }
-    var selectedCategory by remember { mutableStateOf("All") }
+    val lazyListState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0 }
+    }
     val locale = LocalLocale.current.platformLocale
     val configuration = LocalConfiguration.current
     val isTablet = configuration.screenWidthDp >= 600
@@ -149,238 +152,205 @@ fun SummaryScreen(
         FavoriteCardId.ALL.filterNot { state.isCardHidden(it) }
     }
 
-    LazyColumn(
+    val hour = remember { java.time.LocalTime.now().hour }
+    val greeting = remember(hour) {
+        when (hour) {
+            in 4..11 -> "Good Morning"
+            in 12..16 -> "Good Afternoon"
+            else -> "Good Evening"
+        }
+    }
+    val userName = remember(state.currentUser) {
+        state.currentUser?.displayName
+            ?: state.currentUser?.email?.substringBefore('@')?.replaceFirstChar { it.uppercase() }
+            ?: "Athlete"
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .wrapContentWidth(Alignment.CenterHorizontally)
-            .widthIn(max = 840.dp),
-        contentPadding = PaddingValues(
-            start = 20.dp,
-            end = 20.dp,
-            top = contentPadding.calculateTopPadding() + 14.dp,
-            bottom = 28.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // Modern Athletic Brand Header & Profile Bar (Granger / Modern Health Layout)
-        item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+        // FIXED TOP NAVBAR & HEADER
+        // Stays firmly anchored at top while dashboard content scrolls underneath it
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            shadowElevation = if (isScrolled) 4.dp else 0.dp,
+            border = if (isScrolled) BorderStroke(0.5.dp, Color(0xFFE5E7EB)) else null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(1f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = 840.dp)
+                    .padding(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = contentPadding.calculateTopPadding() + 8.dp,
+                        bottom = 10.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Brand Logo & Wordmark
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = AthleticOrangeLight,
-                        modifier = Modifier.size(34.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Whatshot,
-                                contentDescription = null,
-                                tint = AthleticOrange,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Pulse",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = DeepCharcoal,
-                        letterSpacing = (-0.5).sp
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // Profile Avatar Pod
-                Surface(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onProfile)
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Open profile and settings"
-                        },
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, Color(0xFFEEF1F4))
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        val initial = (state.currentUser?.email?.firstOrNull() ?: 'P').uppercaseChar().toString()
-                        Text(
-                            text = if (state.currentUser != null && !state.currentUser.isAnonymous) initial else "A",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = AthleticOrange
-                        )
-                        if (state.currentUser != null && !state.currentUser.isAnonymous) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(3.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (state.isCloudSyncing) WarmOrange else ExerciseGreen)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Personalized Greeting Header: "Hi, [Name]" + "Good Morning"
-        item {
-            val hour = remember { java.time.LocalTime.now().hour }
-            val greeting = remember(hour) {
-                when (hour) {
-                    in 4..11 -> "Good Morning"
-                    in 12..16 -> "Good Afternoon"
-                    else -> "Good Evening"
-                }
-            }
-            val userName = remember(state.currentUser) {
-                state.currentUser?.displayName
-                    ?: state.currentUser?.email?.substringBefore('@')?.replaceFirstChar { it.uppercase() }
-                    ?: "Athlete"
-            }
-
-            Column(modifier = Modifier.padding(vertical = 2.dp)) {
-                Text(
-                    text = "Hi, $userName",
-                    color = Muted,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
+                // Brand Header Row: Pulse wordmark/icon & Profile avatar pod
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = greeting,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = DeepCharcoal,
-                        letterSpacing = (-0.5).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "Summary",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = DeepCharcoal,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = statusText,
-                            color = Muted,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        // Responsive Category Pill Filter Bar (Wraps cleanly without clipping or showing half in display)
-        item {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Search circle icon button on left
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFEEF1F4)),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable { onDetail("Activity") }
-                        .semantics {
-                            role = Role.Button
-                            contentDescription = "Search and Browse Metrics"
-                        }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = DeepCharcoal,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                FilterCategories.forEach { cat ->
-                    val isSelected = selectedCategory == cat
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isSelected) DeepCharcoal else Color.White,
-                        border = BorderStroke(1.dp, if (isSelected) DeepCharcoal else Color(0xFFE5E7EB)),
-                        shadowElevation = if (isSelected) 2.dp else 0.5.dp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable { selectedCategory = cat }
-                            .semantics {
-                                role = Role.Tab
-                                selected = isSelected
-                                contentDescription = "$cat category filter"
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = AthleticOrangeLight,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Whatshot,
+                                    contentDescription = null,
+                                    tint = AthleticOrange,
+                                    modifier = Modifier.size(19.dp)
+                                )
                             }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Pulse",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DeepCharcoal,
+                            letterSpacing = (-0.5).sp
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    // Profile Avatar Pod
+                    Surface(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onProfile)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = "Open profile and settings"
+                            },
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, Color(0xFFEEF1F4))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            val initial = (state.currentUser?.email?.firstOrNull() ?: 'P').uppercaseChar().toString()
+                            Text(
+                                text = if (state.currentUser != null && !state.currentUser.isAnonymous) initial else "A",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = AthleticOrange
+                            )
+                            if (state.currentUser != null && !state.currentUser.isAnonymous) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(3.dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(if (state.isCloudSyncing) WarmOrange else ExerciseGreen)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Greeting Header: "Hi, [Name]" + "Good Morning"
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Hi, $userName",
+                        color = Muted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = cat,
-                            color = if (isSelected) Color.White else DeepCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            fontSize = 12.sp,
+                            text = greeting,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DeepCharcoal,
+                            letterSpacing = (-0.5).sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Summary",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = DeepCharcoal,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = statusText,
+                                color = Muted,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
+
+                // Fixed Range Selector: Today | Week | Month
+                RangeSelector(state.selectedRange, onRange)
             }
         }
 
-        if (state.isDemoMode) {
-            item {
-                DemoModeBanner(onExit = onExitDemo)
+        // SCROLLABLE DASHBOARD CONTENT (Glides under the fixed header)
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = 840.dp),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                top = 8.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (state.isDemoMode) {
+                item {
+                    DemoModeBanner(onExit = onExitDemo)
+                }
             }
-        }
-        if (!state.isOnline || state.isCloudSyncing) {
-            item {
-                NetworkStatusPill(
-                    isOnline = state.isOnline,
-                    isSyncing = state.isCloudSyncing
-                )
+            if (!state.isOnline || state.isCloudSyncing) {
+                item {
+                    NetworkStatusPill(
+                        isOnline = state.isOnline,
+                        isSyncing = state.isCloudSyncing
+                    )
+                }
             }
-        }
-        if (state.errorMessage != null) {
-            item {
-                ErrorBanner(
-                    message = state.errorMessage,
-                    onRetry = onRetry,
-                    onDismiss = onDismissError
-                )
+            if (state.errorMessage != null) {
+                item {
+                    ErrorBanner(
+                        message = state.errorMessage,
+                        onRetry = onRetry,
+                        onDismiss = onDismissError
+                    )
+                }
             }
-        }
-
-        item { RangeSelector(state.selectedRange, onRange) }
 
         if (state.isLoading && state.isEmpty) {
             item {
@@ -541,6 +511,7 @@ fun SummaryScreen(
             }
         }
     }
+}
 
     if (showHydrationLogger) {
         LogHydrationBottomSheet(
