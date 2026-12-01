@@ -100,12 +100,6 @@ fun PulseHealthApp(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    val todayHydration by viewModel.todayHydrationEntries.collectAsStateWithLifecycle()
-    val weeklyWater by viewModel.weeklyWaterLiters.collectAsStateWithLifecycle()
-    val pastSummaries by viewModel.pastDailySummaries.collectAsStateWithLifecycle()
-    val todayWorkouts by viewModel.todayWorkouts.collectAsStateWithLifecycle()
-    val todaySleep by viewModel.todaySleepSession.collectAsStateWithLifecycle()
-    val vitalRecords by viewModel.vitalRecords.collectAsStateWithLifecycle()
     val insights by viewModel.insights.collectAsStateWithLifecycle()
     val todayMedications by viewModel.todayMedicationSchedule.collectAsStateWithLifecycle()
     val medicationAdherence by viewModel.medicationAdherence.collectAsStateWithLifecycle()
@@ -262,6 +256,12 @@ fun PulseHealthApp(
                     )
                 ) { backStackEntry ->
                     val metricType = backStackEntry.arguments?.getString(PulseDestination.Detail.ARG_METRIC_TYPE).orEmpty()
+                    val todayHydration by viewModel.todayHydrationEntries.collectAsStateWithLifecycle()
+                    val weeklyWater by viewModel.weeklyWaterLiters.collectAsStateWithLifecycle()
+                    val pastSummaries by viewModel.pastDailySummaries.collectAsStateWithLifecycle()
+                    val todayWorkouts by viewModel.todayWorkouts.collectAsStateWithLifecycle()
+                    val todaySleep by viewModel.todaySleepSession.collectAsStateWithLifecycle()
+                    val vitalRecords by viewModel.vitalRecords.collectAsStateWithLifecycle()
                     DetailScreen(
                         type = metricType,
                         metrics = state.metrics,

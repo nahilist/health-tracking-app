@@ -1,14 +1,13 @@
 package com.pulsehealth.app.ui.summary
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,13 +30,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,7 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
@@ -125,9 +127,6 @@ fun SummaryScreen(
     var showMealLogger by remember { mutableStateOf(false) }
     var selectedMealTypeForLogging by remember { mutableStateOf(MealType.LUNCH) }
     val lazyListState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf { lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0 }
-    }
     val locale = LocalLocale.current.platformLocale
     val configuration = LocalConfiguration.current
     val isTablet = configuration.screenWidthDp >= 600
@@ -151,6 +150,7 @@ fun SummaryScreen(
     val visibleCards = remember(state.hiddenCards) {
         FavoriteCardId.ALL.filterNot { state.isCardHidden(it) }
     }
+    val cardRows = remember(visibleCards, columns) { visibleCards.chunked(columns) }
 
     val hour = remember { java.time.LocalTime.now().hour }
     val greeting = remember(hour) {
@@ -175,141 +175,142 @@ fun SummaryScreen(
         // Stays firmly anchored at top while dashboard content scrolls underneath it
         Surface(
             color = MaterialTheme.colorScheme.background,
-            shadowElevation = if (isScrolled) 4.dp else 0.dp,
-            border = if (isScrolled) BorderStroke(0.5.dp, Color(0xFFE5E7EB)) else null,
             modifier = Modifier
                 .fillMaxWidth()
                 .zIndex(1f)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = 840.dp)
-                    .padding(
-                        start = 20.dp,
-                        end = 20.dp,
-                        top = contentPadding.calculateTopPadding() + 8.dp,
-                        bottom = 10.dp
-                    ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Brand Header Row: Pulse wordmark/icon & Profile avatar pod
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .wrapContentWidth(Alignment.CenterHorizontally)
+                        .widthIn(max = 840.dp)
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = contentPadding.calculateTopPadding() + 8.dp,
+                            bottom = 10.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = AthleticOrangeLight,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Whatshot,
-                                    contentDescription = null,
-                                    tint = AthleticOrange,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Pulse",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DeepCharcoal,
-                            letterSpacing = (-0.5).sp
-                        )
-                    }
-
-                    Spacer(Modifier.weight(1f))
-
-                    // Profile Avatar Pod
-                    Surface(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onProfile)
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = "Open profile and settings"
-                            },
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFEEF1F4))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            val initial = (state.currentUser?.email?.firstOrNull() ?: 'P').uppercaseChar().toString()
-                            Text(
-                                text = if (state.currentUser != null && !state.currentUser.isAnonymous) initial else "A",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = AthleticOrange
-                            )
-                            if (state.currentUser != null && !state.currentUser.isAnonymous) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(3.dp)
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(if (state.isCloudSyncing) WarmOrange else ExerciseGreen)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Greeting Header: "Hi, [Name]" + "Good Morning"
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Hi, $userName",
-                        color = Muted,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
+                    // Brand Header Row: Pulse wordmark/icon & Profile avatar pod
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = greeting,
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DeepCharcoal,
-                            letterSpacing = (-0.5).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(horizontalAlignment = Alignment.End) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = AthleticOrangeLight,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.Whatshot,
+                                        contentDescription = null,
+                                        tint = AthleticOrange,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Summary",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "Pulse",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
                                 color = DeepCharcoal,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = statusText,
-                                color = Muted,
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                letterSpacing = (-0.5).sp
                             )
                         }
+
+                        Spacer(Modifier.weight(1f))
+
+                        // Profile Avatar Pod
+                        Surface(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onProfile)
+                                .semantics {
+                                    role = Role.Button
+                                    contentDescription = "Open profile and settings"
+                                },
+                            shape = CircleShape,
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFEEF1F4))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                val initial = (state.currentUser?.email?.firstOrNull() ?: 'P').uppercaseChar().toString()
+                                Text(
+                                    text = if (state.currentUser != null && !state.currentUser.isAnonymous) initial else "A",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    color = AthleticOrange
+                                )
+                                if (state.currentUser != null && !state.currentUser.isAnonymous) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(3.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(if (state.isCloudSyncing) WarmOrange else ExerciseGreen)
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    // Greeting Header: "Hi, [Name]" + "Good Morning"
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Hi, $userName",
+                            color = Muted,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = greeting,
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = DeepCharcoal,
+                                letterSpacing = (-0.5).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "Summary",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DeepCharcoal,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = statusText,
+                                    color = Muted,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    // Fixed Range Selector: Today | Week | Month
+                    RangeSelector(state.selectedRange, onRange)
                 }
 
-                // Fixed Range Selector: Today | Week | Month
-                RangeSelector(state.selectedRange, onRange)
+                HeaderScrollDivider(lazyListState = lazyListState)
             }
         }
 
@@ -325,17 +326,17 @@ fun SummaryScreen(
                 start = 20.dp,
                 end = 20.dp,
                 top = 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 28.dp
+                bottom = 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (state.isDemoMode) {
-                item {
+                item(key = "demo_banner", contentType = "banner") {
                     DemoModeBanner(onExit = onExitDemo)
                 }
             }
             if (!state.isOnline || state.isCloudSyncing) {
-                item {
+                item(key = "network_pill", contentType = "banner") {
                     NetworkStatusPill(
                         isOnline = state.isOnline,
                         isSyncing = state.isCloudSyncing
@@ -343,7 +344,7 @@ fun SummaryScreen(
                 }
             }
             if (state.errorMessage != null) {
-                item {
+                item(key = "error_banner", contentType = "banner") {
                     ErrorBanner(
                         message = state.errorMessage,
                         onRetry = onRetry,
@@ -352,166 +353,172 @@ fun SummaryScreen(
                 }
             }
 
-        if (state.isLoading && state.isEmpty) {
-            item {
-                LoadingStateCard()
-            }
-        } else {
-            item {
-                Text(
-                    text = "DAILY ACTIVITY",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                )
-            }
-            item { ActivityCard(state.metrics) { onDetail("Activity") } }
-
-            item {
-                Text(
-                    text = "NUTRITION & MACROS",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 6.dp)
-                )
-            }
-            item {
-                DailyNutritionCard(
-                    summary = nutritionSummary,
-                    onAddMealClick = { type ->
-                        selectedMealTypeForLogging = type
-                        showMealLogger = true
-                    },
-                    onDeleteMealClick = onDeleteMeal
-                )
-            }
-
-            item {
-                Column {
+            if (state.isLoading && state.isEmpty) {
+                item(key = "loading_card", contentType = "card") {
+                    LoadingStateCard()
+                }
+            } else {
+                item(key = "activity_header", contentType = "section_header") {
                     Text(
-                        text = "PINNED FAVORITES",
+                        text = "DAILY ACTIVITY",
                         color = Muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp,
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp)
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Favorites", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0F4F2),
-                            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClick = onEdit)
-                                .semantics {
-                                    role = Role.Button
-                                    contentDescription = "Edit favorite cards"
-                                }
-                        ) {
-                            Text(
-                                "Edit",
-                                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                color = AthleticOrange,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
                 }
-            }
+                item(key = "activity", contentType = "activity_card") {
+                    ActivityCard(state.metrics) { onDetail("Activity") }
+                }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    visibleCards.chunked(columns).forEach { rowCards ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            rowCards.forEach { card ->
-                                Box(Modifier.weight(1f)) {
-                                    when (card) {
-                                        FavoriteCardId.STEPS -> StepsCard(state.metrics) { onDetail(card.metricRegistryId) }
-                                        FavoriteCardId.HEART_RATE -> HeartCard(state.metrics) { onDetail(card.metricRegistryId) }
-                                        FavoriteCardId.SLEEP -> SleepCard(state.metrics) { onDetail(card.metricRegistryId) }
-                                        FavoriteCardId.WATER -> WaterCard(
-                                            metrics = state.metrics,
-                                            onAdd = { showHydrationLogger = true },
-                                            onClick = { onDetail(card.metricRegistryId) }
-                                        )
+                item(key = "nutrition_header", contentType = "section_header") {
+                    Text(
+                        text = "NUTRITION & MACROS",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+                    )
+                }
+                item(key = "nutrition", contentType = "nutrition_card") {
+                    DailyNutritionCard(
+                        summary = nutritionSummary,
+                        onAddMealClick = { type ->
+                            selectedMealTypeForLogging = type
+                            showMealLogger = true
+                        },
+                        onDeleteMealClick = onDeleteMeal
+                    )
+                }
+
+                item(key = "favorites_header", contentType = "section_header") {
+                    Column {
+                        Text(
+                            text = "PINNED FAVORITES",
+                            color = Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Favorites", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color(0xFFF0F4F2),
+                                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(onClick = onEdit)
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription = "Edit favorite cards"
                                     }
-                                }
-                            }
-                            val emptySlots = columns - rowCards.size
-                            repeat(emptySlots) {
-                                Spacer(Modifier.weight(1f))
+                            ) {
+                                Text(
+                                    "Edit",
+                                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = AthleticOrange,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
                 }
-            }
 
-            if (insights.isNotEmpty()) {
-                item {
-                    InsightsSection(
-                        insights = insights,
-                        onInsightClick = { insight ->
-                            onDetail(insight.metricType)
+                items(
+                    items = cardRows,
+                    key = { row -> row.joinToString("_") { it.canonicalId } },
+                    contentType = { "fav_row" }
+                ) { rowCards ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rowCards.forEach { card ->
+                            Box(Modifier.weight(1f)) {
+                                when (card) {
+                                    FavoriteCardId.STEPS -> StepsCard(state.metrics) { onDetail(card.metricRegistryId) }
+                                    FavoriteCardId.HEART_RATE -> HeartCard(state.metrics) { onDetail(card.metricRegistryId) }
+                                    FavoriteCardId.SLEEP -> SleepCard(state.metrics) { onDetail(card.metricRegistryId) }
+                                    FavoriteCardId.WATER -> WaterCard(
+                                        metrics = state.metrics,
+                                        onAdd = { showHydrationLogger = true },
+                                        onClick = { onDetail(card.metricRegistryId) }
+                                    )
+                                }
+                            }
                         }
+                        val emptySlots = columns - rowCards.size
+                        repeat(emptySlots) {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                if (insights.isNotEmpty()) {
+                    item(key = "insights", contentType = "insights_section") {
+                        InsightsSection(
+                            insights = insights,
+                            onInsightClick = { insight ->
+                                onDetail(insight.metricType)
+                            }
+                        )
+                    }
+                }
+
+                item(key = "medications_header", contentType = "section_header") {
+                    Text(
+                        text = "SCHEDULED CARE",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
                     )
                 }
-            }
+                item(key = "medications", contentType = "medications_card") {
+                    MedicationScheduleCard(
+                        schedule = medicationSchedule,
+                        adherence = medicationAdherence,
+                        onTakeDose = onTakeMedicationDose,
+                        onSkipDose = onSkipMedicationDose,
+                        onUndoDose = onUndoMedicationDose,
+                        onAddMedicationClick = onAddMedicationClick
+                    )
+                }
 
-            item {
-                Text(
-                    text = "SCHEDULED CARE",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 6.dp)
-                )
-            }
-            item {
-                MedicationScheduleCard(
-                    schedule = medicationSchedule,
-                    adherence = medicationAdherence,
-                    onTakeDose = onTakeMedicationDose,
-                    onSkipDose = onSkipMedicationDose,
-                    onUndoDose = onUndoMedicationDose,
-                    onAddMedicationClick = onAddMedicationClick
-                )
-            }
+                item(key = "goals_header", contentType = "section_header") {
+                    Text(
+                        text = "HEALTH GOALS",
+                        color = Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
+                    )
+                }
+                item(key = "goals", contentType = "goals_card") {
+                    com.pulsehealth.app.ui.goals.GoalProgressSummaryCard(
+                        metrics = state.metrics,
+                        onOpenWizard = onOpenGoalWizard
+                    )
+                }
 
-            item {
-                Text(
-                    text = "HEALTH GOALS",
-                    color = Muted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(start = 4.dp, top = 6.dp)
-                )
-            }
-            item {
-                com.pulsehealth.app.ui.goals.GoalProgressSummaryCard(
-                    metrics = state.metrics,
-                    onOpenWizard = onOpenGoalWizard
-                )
-            }
+                if (state.weeklyWellnessDigest != null) {
+                    item(key = "digest", contentType = "digest_card") {
+                        WeeklyDigestCard(digest = state.weeklyWellnessDigest)
+                    }
+                }
 
-            if (state.weeklyWellnessDigest != null) {
-                item { WeeklyDigestCard(digest = state.weeklyWellnessDigest) }
-            }
-
-            if (state.weeklyHydrationProgress.isNotEmpty()) {
-                item { WeeklyHydrationTrendCard(state) }
+                if (state.weeklyHydrationProgress.isNotEmpty()) {
+                    item(key = "hydration", contentType = "hydration_card") {
+                        WeeklyHydrationTrendCard(state)
+                    }
+                }
             }
         }
     }
-}
 
     if (showHydrationLogger) {
         LogHydrationBottomSheet(
@@ -693,6 +700,26 @@ fun DemoModeBanner(onExit: () -> Unit) {
 }
 
 @Composable
+private fun HeaderScrollDivider(lazyListState: LazyListState) {
+    val isScrolled by remember(lazyListState) {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0
+        }
+    }
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (isScrolled) 1f else 0f,
+        label = "headerDividerAlpha"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .graphicsLayer { alpha = dividerAlpha }
+            .background(Color(0xFFE5E7EB))
+    )
+}
+
+@Composable
 fun RangeSelector(selected: TimeRange, onRange: (TimeRange) -> Unit) {
     Row(
         Modifier
@@ -703,19 +730,18 @@ fun RangeSelector(selected: TimeRange, onRange: (TimeRange) -> Unit) {
     ) {
         TimeRange.entries.forEach { range ->
             val isCurrentRange = selected == range
-            Surface(
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
+                    .background(if (isCurrentRange) Color.White else Color.Transparent)
                     .clickable { onRange(range) }
                     .semantics {
                         role = Role.Tab
                         this.selected = isCurrentRange
                         contentDescription = "${range.label} range"
-                    },
-                shape = RoundedCornerShape(16.dp),
-                color = if (isCurrentRange) Color.White else Color.Transparent,
-                shadowElevation = if (isCurrentRange) 2.dp else 0.dp
+                    }
             ) {
                 Text(
                     range.label,
@@ -824,7 +850,13 @@ fun HydrationStreakBanner(state: DashboardUiState) {
 
 @Composable
 fun WeeklyHydrationTrendCard(state: DashboardUiState) {
-    if (state.weeklyHydrationProgress.isEmpty()) return
+    val days = state.weeklyHydrationProgress
+    if (days.isEmpty()) return
+    val locale = LocalLocale.current.platformLocale
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val targetLabel = remember(state.metrics.waterGoalLiters, locale) {
+        "Target: ${String.format(locale, "%.1f", state.metrics.waterGoalLiters)} L/day"
+    }
 
     HealthCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -862,52 +894,48 @@ fun WeeklyHydrationTrendCard(state: DashboardUiState) {
 
         Spacer(Modifier.height(14.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth().height(95.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
         ) {
-            state.weeklyHydrationProgress.forEach { day ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f).padding(horizontal = 2.5.dp)
-                ) {
-                    val ratio = day.progressRatio
-                    val barHeightDp = (ratio.coerceIn(0.08f, 1.0f) * 54).dp
+            val count = days.size.coerceAtLeast(1)
+            val slotWidth = size.width / count
+            val barWidth = 8.dp.toPx()
+            val radius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            days.forEachIndexed { index, day ->
+                val x = index * slotWidth + (slotWidth - barWidth) / 2f
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, 0f),
+                    size = Size(barWidth, size.height),
+                    cornerRadius = radius
+                )
+                val fillHeight = (day.progressRatio.coerceIn(0.08f, 1.0f) * size.height)
+                drawRoundRect(
+                    color = if (day.isGoalAchieved) ExerciseGreen else WaterBlue,
+                    topLeft = Offset(x, size.height - fillHeight),
+                    size = Size(barWidth, fillHeight),
+                    cornerRadius = radius
+                )
+            }
+        }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        contentAlignment = Alignment.BottomCenter
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(8.dp)
-                                .height(54.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(8.dp)
-                                .height(barHeightDp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (day.isGoalAchieved) ExerciseGreen else WaterBlue
-                                )
-                        )
-                    }
+        Spacer(Modifier.height(6.dp))
 
-                    Spacer(Modifier.height(6.dp))
-
-                    Text(
-                        text = day.dayLabel,
-                        fontSize = 10.sp,
-                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
-                        color = if (day.isToday) PulsePink else Muted
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            days.forEach { day ->
+                Text(
+                    text = day.dayLabel,
+                    fontSize = 10.sp,
+                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                    color = if (day.isToday) PulsePink else Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -917,7 +945,7 @@ fun WeeklyHydrationTrendCard(state: DashboardUiState) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                "Target: ${String.format(java.util.Locale.getDefault(), "%.1f", state.metrics.waterGoalLiters)} L/day",
+                targetLabel,
                 fontSize = 11.sp,
                 color = Muted
             )
@@ -971,3 +999,4 @@ private fun SummaryScreenErrorPreview() {
         )
     }
 }
+

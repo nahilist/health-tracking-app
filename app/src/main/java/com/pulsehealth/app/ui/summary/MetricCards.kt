@@ -4,21 +4,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Add
@@ -27,15 +23,16 @@ import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLocale
@@ -63,15 +60,17 @@ private val SleepSampleBlocks = listOf(0.65f, 0.42f, 0.8f, 0.55f, 0.88f, 0.7f, 0
 fun StepsCard(metrics: DashboardMetrics, onClick: () -> Unit) {
     val locale = LocalLocale.current.platformLocale
     val steps = metrics.steps
-    val description = if (steps != null) {
-        "Steps: ${String.format(locale, "%,d", steps)} of ${String.format(locale, "%,d", metrics.stepGoal)} steps goal"
+    val stepsText = remember(steps, locale) { steps?.let { String.format(locale, "%,d", it) } }
+    val goalText = remember(metrics.stepGoal, locale) { String.format(locale, "%,d", metrics.stepGoal) }
+    val description = if (stepsText != null) {
+        "Steps: $stepsText of $goalText steps goal"
     } else {
         "Steps: No steps recorded"
     }
     MetricCard("Steps", Icons.AutoMirrored.Filled.DirectionsRun, WarmOrange, onClick, description) {
-        if (steps != null) {
-            Text(String.format(locale, "%,d", steps), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("of ${String.format(locale, "%,d", metrics.stepGoal)} steps", color = Muted, fontSize = 11.sp)
+        if (stepsText != null) {
+            Text(stepsText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("of $goalText steps", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             MiniBars(WarmOrange, StepsSampleBars)
         } else {
@@ -137,33 +136,40 @@ fun SleepCard(metrics: DashboardMetrics, onClick: () -> Unit) {
 @Composable
 fun WaterCard(metrics: DashboardMetrics, onAdd: () -> Unit, onClick: () -> Unit) {
     val locale = LocalLocale.current.platformLocale
-    val description = "Water: ${String.format(locale, "%.1f", metrics.waterLiters)} of ${metrics.waterGoalLiters.toInt()} liters daily goal"
+    val waterValueText = remember(metrics.waterLiters, locale) { String.format(locale, "%.1f", metrics.waterLiters) }
+    val waterGoalText = remember(metrics.waterGoalLiters, locale) { String.format(locale, "%.1f", metrics.waterGoalLiters) }
+    val description = "Water: $waterValueText of ${metrics.waterGoalLiters.toInt()} liters daily goal"
+    val targetProgress = (metrics.waterLiters / metrics.waterGoalLiters.coerceAtLeast(0.1)).toFloat().coerceIn(0f, 1f)
+    val progressState = animateFloatAsState(targetProgress, label = "water")
+    val trackColor = WaterBlue.copy(alpha = 0.15f)
+
     MetricCard("Water", Icons.Default.LocalDrink, WaterBlue, onClick, description) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(String.format(locale, "%.1f", metrics.waterLiters), fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(waterValueText, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(" L", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
         }
-        Text("of ${String.format(locale, "%.1f", metrics.waterGoalLiters)} L goal", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("of $waterGoalText L goal", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            val progress by animateFloatAsState(
-                (metrics.waterLiters / metrics.waterGoalLiters).toFloat().coerceIn(0f, 1f),
-                label = "water"
-            )
-            Box(
-                Modifier
+            Canvas(
+                modifier = Modifier
                     .weight(1f)
                     .height(6.dp)
-                    .clip(CircleShape)
-                    .background(WaterBlue.copy(alpha = 0.15f))
             ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(progress)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(WaterBlue)
+                val radius = CornerRadius(size.height / 2f, size.height / 2f)
+                drawRoundRect(
+                    color = trackColor,
+                    size = size,
+                    cornerRadius = radius
                 )
+                val fillWidth = size.width * progressState.value
+                if (fillWidth > 0f) {
+                    drawRoundRect(
+                        color = WaterBlue,
+                        size = Size(fillWidth, size.height),
+                        cornerRadius = radius
+                    )
+                }
             }
             Spacer(Modifier.width(6.dp))
             IconButton(
@@ -172,15 +178,18 @@ fun WaterCard(metrics: DashboardMetrics, onAdd: () -> Unit, onClick: () -> Unit)
                     .size(36.dp)
                     .semantics { contentDescription = "Quick add 250 milliliters of water" }
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = WaterBlue.copy(alpha = 0.12f)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(WaterBlue.copy(alpha = 0.12f))
                 ) {
                     Icon(
                         Icons.Default.Add,
                         contentDescription = null,
-                        Modifier.padding(6.dp),
-                        tint = WaterBlue
+                        tint = WaterBlue,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -230,18 +239,25 @@ fun MetricCard(
 
 @Composable
 fun EmptyMetricPlaceholder() {
-    Row(
-        Modifier.fillMaxWidth().height(32.dp).padding(top = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val barColor = Muted.copy(alpha = 0.2f)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .padding(top = 10.dp)
     ) {
-        repeat(7) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Muted.copy(alpha = 0.2f))
+        val count = 7
+        val gap = 4.dp.toPx()
+        val barWidth = (size.width - gap * (count - 1)) / count
+        val barHeight = 3.dp.toPx()
+        val y = (size.height - barHeight) / 2f
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        for (i in 0 until count) {
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(i * (barWidth + gap), y),
+                size = Size(barWidth, barHeight),
+                cornerRadius = radius
             )
         }
     }
@@ -249,20 +265,26 @@ fun EmptyMetricPlaceholder() {
 
 @Composable
 fun MiniBars(color: Color, values: List<Float>) {
-    Row(
-        Modifier.fillMaxWidth().height(32.dp).padding(top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.Bottom
+    val mutedColor = color.copy(alpha = 0.35f)
+    val activeColor = color.copy(alpha = 0.95f)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .padding(top = 6.dp)
     ) {
+        if (values.isEmpty()) return@Canvas
+        val gap = 2.dp.toPx()
+        val barWidth = (size.width - gap * (values.size - 1)) / values.size
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        val lastActiveThreshold = values.lastIndex - 3
         values.forEachIndexed { i, value ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight(value.coerceIn(0.1f, 1.0f))
-                    .background(
-                        color.copy(alpha = if (i > values.lastIndex - 3) 0.95f else 0.35f),
-                        RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
-                    )
+            val h = size.height * value.coerceIn(0.1f, 1.0f)
+            drawRoundRect(
+                color = if (i > lastActiveThreshold) activeColor else mutedColor,
+                topLeft = Offset(i * (barWidth + gap), size.height - h),
+                size = Size(barWidth, h),
+                cornerRadius = radius
             )
         }
     }
@@ -285,17 +307,24 @@ fun Sparkline(color: Color, values: List<Float>) {
 
 @Composable
 fun SleepBlocks() {
-    Row(
-        Modifier.fillMaxWidth().height(34.dp).padding(top = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val blockColor = SleepPurple.copy(alpha = 0.65f)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .padding(top = 6.dp)
     ) {
-        SleepSampleBlocks.forEach { value ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height((24 * value).dp)
-                    .background(SleepPurple.copy(alpha = 0.65f), RoundedCornerShape(2.dp))
+        val gap = 2.5.dp.toPx()
+        val barWidth = (size.width - gap * (SleepSampleBlocks.size - 1)) / SleepSampleBlocks.size
+        val maxBlockHeight = 24.dp.toPx()
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        SleepSampleBlocks.forEachIndexed { i, value ->
+            val h = maxBlockHeight * value
+            drawRoundRect(
+                color = blockColor,
+                topLeft = Offset(i * (barWidth + gap), (size.height - h) / 2f),
+                size = Size(barWidth, h),
+                cornerRadius = radius
             )
         }
     }

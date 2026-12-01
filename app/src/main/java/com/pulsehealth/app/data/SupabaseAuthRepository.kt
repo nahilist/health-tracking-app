@@ -284,7 +284,7 @@ class SupabaseAuthRepository(
         val user = _currentUser.value
         if (client != null && user != null && !user.isAnonymous) {
             runCatching {
-                client.from("hydration_records").delete {
+                client.from(com.pulsehealth.app.data.sync.SupabaseSyncRepository.TABLE_HYDRATION).delete {
                     filter {
                         eq("user_id", user.id)
                     }

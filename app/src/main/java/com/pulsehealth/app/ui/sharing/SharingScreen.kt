@@ -314,6 +314,7 @@ fun ContactCard(
     onDelete: () -> Unit
 ) {
     val locale = LocalLocale.current.platformLocale
+    val expiryDateFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM d", locale) }
     HealthCard(
         Modifier
             .fillMaxWidth()
@@ -407,7 +408,7 @@ fun ContactCard(
                 contact.expiresAtEpochMillis != null -> {
                     val expDate = Instant.ofEpochMilli(contact.expiresAtEpochMillis)
                         .atZone(ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("MMM d", locale))
+                        .format(expiryDateFormatter)
                     "Access until $expDate"
                 }
                 else -> "Until revoked"

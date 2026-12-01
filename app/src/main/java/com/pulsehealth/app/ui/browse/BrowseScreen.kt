@@ -98,7 +98,7 @@ fun BrowseScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
+        item(key = "browse_header", contentType = "header") {
             Column {
                 Text("Browse", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(4.dp))
@@ -106,7 +106,7 @@ fun BrowseScreen(
             }
         }
 
-        item {
+        item(key = "browse_search", contentType = "search") {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -140,7 +140,7 @@ fun BrowseScreen(
             )
         }
 
-        item {
+        item(key = "browse_filters", contentType = "filters") {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -197,11 +197,11 @@ fun BrowseScreen(
 
         if (searchQuery.isNotBlank() || selectedCategory != null) {
             if (filteredMetrics.isEmpty()) {
-                item {
+                item(key = "browse_empty", contentType = "empty") {
                     EmptySearchResults(searchQuery.ifBlank { selectedCategory?.label ?: "" })
                 }
             } else {
-                item {
+                item(key = "search_results_header", contentType = "section_header") {
                     Text(
                         text = if (searchQuery.isNotBlank()) "SEARCH RESULTS (${filteredMetrics.size})" else "${selectedCategory?.label?.uppercase(locale)} (${filteredMetrics.size})",
                         color = Muted,
@@ -211,7 +211,7 @@ fun BrowseScreen(
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                     )
                 }
-                item {
+                item(key = "search_results_card", contentType = "metric_group_card") {
                     HealthCard(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(0.dp)
@@ -236,7 +236,7 @@ fun BrowseScreen(
             HealthCategory.entries.forEach { category ->
                 val categoryMetrics = metricsByCategory[category].orEmpty()
                 if (categoryMetrics.isNotEmpty()) {
-                    item {
+                    item(key = "cat_header_${category.name}", contentType = "section_header") {
                         Text(
                             text = category.label.uppercase(locale),
                             color = Muted,
@@ -246,7 +246,7 @@ fun BrowseScreen(
                             modifier = Modifier.padding(start = 4.dp, top = 6.dp)
                         )
                     }
-                    item {
+                    item(key = "cat_card_${category.name}", contentType = "metric_group_card") {
                         HealthCard(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(0.dp)

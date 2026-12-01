@@ -754,6 +754,7 @@ class DashboardViewModel(
                 dailySummaryRepository.deleteAllSummaries()
                 workoutRepository.deleteAllWorkouts()
                 sleepRepository.deleteAllSleep()
+                nutritionRepository.deleteAllMeals()
                 preferencesRepository.clearAllPreferences()
                 syncStateFlow.update {
                     it.copy(
@@ -772,6 +773,7 @@ class DashboardViewModel(
         dailySummaryRepository.deleteAllSummaries()
         workoutRepository.deleteAllWorkouts()
         sleepRepository.deleteAllSleep()
+        nutritionRepository.deleteAllMeals()
         preferencesRepository.clearAllPreferences()
         syncStateFlow.update {
             it.copy(

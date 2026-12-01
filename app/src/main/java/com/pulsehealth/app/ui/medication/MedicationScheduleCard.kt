@@ -214,10 +214,12 @@ fun ScheduledDoseRow(
     modifier: Modifier = Modifier
 ) {
     val med = dose.medication
-    val medColor = try {
-        Color(android.graphics.Color.parseColor(med.colorHex))
-    } catch (_: Exception) {
-        Color(0xFF0D5C58)
+    val medColor = androidx.compose.runtime.remember(med.colorHex) {
+        try {
+            Color(android.graphics.Color.parseColor(med.colorHex))
+        } catch (_: Exception) {
+            Color(0xFF0D5C58)
+        }
     }
 
     Surface(

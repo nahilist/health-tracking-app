@@ -136,6 +136,8 @@ fun DetailScreen(
     onBack: () -> Unit
 ) {
     val locale = LocalLocale.current.platformLocale
+    val timeFormatter = remember(locale) { DateTimeFormatter.ofPattern("h:mm a", locale) }
+    val dateTimeFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM d, h:mm a", locale) }
     val metricInfo = remember(type) { MetricRegistry.getById(type) }
     val normalizedId = remember(type) { MetricRegistry.normalizeId(type) }
     val color = metricInfo.color
@@ -838,7 +840,7 @@ fun DetailScreen(
                                     )
                                     val time = Instant.ofEpochMilli(entry.recordedAtEpochMillis)
                                         .atZone(ZoneId.systemDefault())
-                                        .format(DateTimeFormatter.ofPattern("h:mm a", locale))
+                                        .format(timeFormatter)
                                     Text(
                                         text = time,
                                         color = Muted,
@@ -951,7 +953,7 @@ fun DetailScreen(
                                     }
                                     val timeStr = Instant.ofEpochMilli(session.startTimeEpochMillis)
                                         .atZone(ZoneId.systemDefault())
-                                        .format(DateTimeFormatter.ofPattern("h:mm a", locale))
+                                        .format(timeFormatter)
                                     val detailsText = buildString {
                                         append("${session.durationMinutes} min")
                                         session.activeCalories?.let { append(" · $it kcal") }
@@ -1075,7 +1077,7 @@ fun DetailScreen(
                                     }
                                     val timeStr = Instant.ofEpochMilli(record.recordedAtEpochMillis)
                                         .atZone(ZoneId.systemDefault())
-                                        .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", locale))
+                                        .format(dateTimeFormatter)
                                     val detailsText = buildString {
                                         append(record.measurementContext.lowercase(locale).replaceFirstChar { it.uppercase(locale) })
                                         record.heartRateBpm?.let { append(" · $it bpm pulse") }
@@ -1207,7 +1209,7 @@ fun DetailScreen(
                                     }
                                     val timeStr = Instant.ofEpochMilli(record.recordedAtEpochMillis)
                                         .atZone(ZoneId.systemDefault())
-                                        .format(DateTimeFormatter.ofPattern("MMM d, h:mm a", locale))
+                                        .format(dateTimeFormatter)
                                     val detailsText = buildString {
                                         append(record.measurementContext.lowercase(locale).replaceFirstChar { it.uppercase(locale) })
                                         record.notes?.let { append(" · $it") }
