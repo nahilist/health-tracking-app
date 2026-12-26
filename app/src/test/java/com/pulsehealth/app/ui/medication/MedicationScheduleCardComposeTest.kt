@@ -138,4 +138,50 @@ class MedicationScheduleCardComposeTest {
         composeTestRule.onNodeWithTag("taken_badge_med_2").performClick()
         assertEquals("med_2", undoMedId)
     }
+
+    @Test
+    fun minimalMode_rendersMedsHeaderAndSkipTakeWithoutTruncation() {
+        val testMed = MedicationEntity(
+            id = "med_3",
+            name = "Omega 3 Fish Oil",
+            dosage = 1000.0,
+            unit = "mg",
+            frequency = "DAILY",
+            scheduledTimes = "08:00",
+            instructions = "Take with food",
+            colorHex = "#2563EB",
+            isActive = true,
+            createdAtEpochMillis = 1000L
+        )
+
+        val item = ScheduledDoseItem(
+            medication = testMed,
+            scheduledTimeEpochMillis = 1731600000000L,
+            timeLabel = "08:00 AM",
+            status = DoseStatus.PENDING
+        )
+
+        var skippedId = ""
+
+        composeTestRule.setContent {
+            PulseTheme {
+                MedicationScheduleCard(
+                    schedule = listOf(item),
+                    adherence = MedicationAdherenceSummary(1, 0, 0, 100, 1),
+                    minimal = true,
+                    onTakeDose = { _, _ -> },
+                    onSkipDose = { id, _ -> skippedId = id },
+                    onUndoDose = { _, _ -> },
+                    onAddMedicationClick = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Meds").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Omega 3 Fish Oil").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1000 mg · 08:00 AM").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Take").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("skip_dose_med_3").performClick()
+        assertEquals("med_3", skippedId)
+    }
 }

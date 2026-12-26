@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -484,7 +486,7 @@ fun PulseBottomBar(
     Surface(
         tonalElevation = 6.dp,
         shadowElevation = 8.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         color = Color.White,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEEF1F4)),
         modifier = Modifier.fillMaxWidth()
@@ -499,8 +501,8 @@ fun PulseBottomBar(
                 Modifier
                     .fillMaxWidth()
                     .widthIn(max = 640.dp)
-                    .height(64.dp)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .defaultMinSize(minHeight = 68.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -509,7 +511,8 @@ fun PulseBottomBar(
                     Column(
                         Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .clickable { onNavigateToDestination(item) }
                             .semantics {
                                 role = Role.Tab
@@ -517,7 +520,7 @@ fun PulseBottomBar(
                                 contentDescription = "${item.label} tab"
                             }
                             .background(if (active) AthleticOrangeLight else Color.Transparent)
-                            .padding(vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -527,11 +530,13 @@ fun PulseBottomBar(
                             tint = if (active) AthleticOrange else Muted,
                             modifier = Modifier.size(22.dp)
                         )
-                        androidx.compose.foundation.layout.Spacer(Modifier.height(3.dp))
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             item.label,
                             color = if (active) AthleticOrange else Muted,
                             fontSize = 11.sp,
+                            maxLines = 1,
+                            softWrap = false,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         )
                     }

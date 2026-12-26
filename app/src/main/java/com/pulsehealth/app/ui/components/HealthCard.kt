@@ -19,11 +19,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun HealthCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(26.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     containerColor: Color = Color.White,
     elevation: Dp = 0.dp,
     border: BorderStroke? = BorderStroke(1.dp, Color(0xFFEEF1F4)),
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(

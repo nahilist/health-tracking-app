@@ -24,7 +24,7 @@ class DailyNutritionCardComposeTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun dailyNutritionCard_rendersCaloriesMacrosAndSlots() {
+    fun dailyNutritionCard_rendersCaloriesSlimMacrosAndCompactSlots() {
         var clickedType: MealType? = null
         val summary = DailyNutritionSummary(
             totalCalories = 1450,
@@ -56,14 +56,16 @@ class DailyNutritionCardComposeTest {
         }
 
         composeTestRule.onNodeWithText("Nutrition").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Daily fuel & macronutrients").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Protein").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Carbs").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Fat").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1,450").assertIsDisplayed()
+        composeTestRule.onNodeWithText(" / 2,200 kcal").assertIsDisplayed()
+        composeTestRule.onNodeWithText("P").assertIsDisplayed()
+        composeTestRule.onNodeWithText("C").assertIsDisplayed()
+        composeTestRule.onNodeWithText("F").assertIsDisplayed()
         composeTestRule.onNodeWithText("Breakfast").assertIsDisplayed()
         composeTestRule.onNodeWithText("Lunch").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Dinner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Snacks").assertIsDisplayed()
 
-        // Click Add Lunch
         composeTestRule.onNodeWithContentDescription("Add Lunch").performClick()
         assertEquals(MealType.LUNCH, clickedType)
     }

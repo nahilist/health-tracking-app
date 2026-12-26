@@ -1,13 +1,14 @@
 package com.pulsehealth.app.ui.goals
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,12 +23,8 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalDrink
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Whatshot
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulsehealth.app.data.DashboardMetrics
@@ -53,19 +52,14 @@ import com.pulsehealth.app.ui.theme.Muted
 import com.pulsehealth.app.ui.theme.PulsePink
 import com.pulsehealth.app.ui.theme.SleepPurple
 import com.pulsehealth.app.ui.theme.WaterBlue
-import java.util.Locale
 
-/**
- * Executive dashboard card displaying daily target achievement across the 4 key
- * physiological pillars (Steps, Active Burn, Hydration, Sleep), with a 1-tap
- * action to trigger the Goal Setting Wizard.
- */
 @Composable
 fun GoalProgressSummaryCard(
     metrics: DashboardMetrics,
     onOpenWizard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val locale = LocalLocale.current.platformLocale
     val steps = metrics.steps ?: 0L
     val stepGoal = metrics.stepGoal
     val stepProgress = if (stepGoal > 0) (steps.toFloat() / stepGoal).coerceIn(0f, 1f) else 0f
@@ -79,10 +73,12 @@ fun GoalProgressSummaryCard(
     val waterProgress = if (waterGoal > 0) (water.toFloat() / waterGoal.toFloat()).coerceIn(0f, 1f) else 0f
 
     val sleepMin = metrics.sleepMinutes ?: 0L
-    val sleepGoal = 480L // Standard 8 hours
+    val sleepGoal = 480L
     val sleepProgress = (sleepMin.toFloat() / sleepGoal).coerceIn(0f, 1f)
 
     HealthCard(
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(16.dp),
         modifier = modifier
             .fillMaxWidth()
             .semantics {
@@ -90,13 +86,14 @@ fun GoalProgressSummaryCard(
             }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Surface(
                         shape = CircleShape,
                         color = ForestEmeraldLight,
@@ -107,57 +104,61 @@ fun GoalProgressSummaryCard(
                                 imageVector = Icons.Default.Tune,
                                 contentDescription = null,
                                 tint = ForestEmerald,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                     Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Daily Wellness Targets",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = ForestEmeraldDark
-                        )
-                        Text(
-                            text = "Personalized physiological baselines",
-                            fontSize = 11.sp,
-                            color = Muted
-                        )
-                    }
+                    Text(
+                        text = "Daily Wellness Targets",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = ForestEmeraldDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+
+                Spacer(Modifier.width(8.dp))
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFF0F4F2),
                     modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onOpenWizard() }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = "Adjust daily targets"
+                        }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Customize Targets",
+                            contentDescription = null,
                             tint = ForestEmerald,
                             modifier = Modifier.size(14.dp)
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(5.dp))
                         Text(
                             text = "Adjust",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = ForestEmerald
+                            color = ForestEmerald,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // 4-Pillar Grid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -165,8 +166,8 @@ fun GoalProgressSummaryCard(
                 TargetMetricMiniPill(
                     icon = Icons.AutoMirrored.Filled.DirectionsWalk,
                     label = "Steps",
-                    current = String.format(Locale.getDefault(), "%,d", steps),
-                    target = String.format(Locale.getDefault(), "%,d", stepGoal),
+                    current = String.format(locale, "%,d", steps),
+                    target = String.format(locale, "%,d", stepGoal),
                     progress = stepProgress,
                     accentColor = ExerciseGreen,
                     modifier = Modifier.weight(1f)
@@ -191,8 +192,8 @@ fun GoalProgressSummaryCard(
                 TargetMetricMiniPill(
                     icon = Icons.Default.LocalDrink,
                     label = "Water",
-                    current = String.format(Locale.getDefault(), "%.1fL", water),
-                    target = String.format(Locale.getDefault(), "%.1fL", waterGoal),
+                    current = String.format(locale, "%.1fL", water),
+                    target = String.format(locale, "%.1fL", waterGoal),
                     progress = waterProgress,
                     accentColor = WaterBlue,
                     modifier = Modifier.weight(1f)
@@ -238,7 +239,10 @@ private fun TargetMetricMiniPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
@@ -250,15 +254,22 @@ private fun TargetMetricMiniPill(
                         text = label,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
-                        color = ForestEmeraldDark
+                        color = ForestEmeraldDark,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+
+                Spacer(Modifier.width(4.dp))
 
                 Text(
                     text = "${(progress * 100).toInt()}%",
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 11.sp,
-                    color = accentColor
+                    color = accentColor,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
 
@@ -284,12 +295,17 @@ private fun TargetMetricMiniPill(
                     text = current,
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 12.sp,
-                    color = ForestEmeraldDark
+                    color = ForestEmeraldDark,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Text(
                     text = "/ $target",
                     fontSize = 11.sp,
-                    color = Muted
+                    color = Muted,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -59,7 +59,6 @@ class ResponsiveLayoutAuditTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Pulse").assertIsDisplayed()
         composeTestRule.onNodeWithText("Summary").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Activity").onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText("Move").assertIsDisplayed()
@@ -92,12 +91,11 @@ class ResponsiveLayoutAuditTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Pulse").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Favorites").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Summary").assertIsDisplayed()
         composeTestRule.onNodeWithText("Steps").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Heart rate").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Sleep").onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("Water").onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Sleep").onFirst().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Heart Rate").assertIsDisplayed()
     }
 
     @Test
@@ -210,7 +208,6 @@ class ResponsiveLayoutAuditTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Pulse").assertIsDisplayed()
         composeTestRule.onNodeWithText("Summary").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Today range").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Week range").assertIsDisplayed()
