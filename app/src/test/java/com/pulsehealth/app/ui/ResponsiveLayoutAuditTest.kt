@@ -12,10 +12,15 @@ import androidx.compose.ui.unit.dp
 import com.pulsehealth.app.data.DashboardMetrics
 import com.pulsehealth.app.data.DashboardUiState
 import com.pulsehealth.app.data.TimeRange
+import com.pulsehealth.app.ui.auth.AuthScreen
+import com.pulsehealth.app.ui.auth.AuthScreenMode
 import com.pulsehealth.app.ui.browse.BrowseScreen
 import com.pulsehealth.app.ui.components.BiometricLockOverlay
 import com.pulsehealth.app.ui.detail.DetailScreen
 import com.pulsehealth.app.ui.navigation.TopLevelDestination
+import com.pulsehealth.app.ui.onboarding.OnboardingScreen
+import com.pulsehealth.app.ui.profile.AccountSectionScreen
+import com.pulsehealth.app.ui.profile.PersonalProfileSectionScreen
 import com.pulsehealth.app.ui.profile.ProfileScreen
 import com.pulsehealth.app.ui.sharing.AddTrustedRecipientContent
 import com.pulsehealth.app.ui.sharing.SharingScreen
@@ -308,5 +313,92 @@ class ResponsiveLayoutAuditTest {
         composeTestRule.onNodeWithText("Vault").assertIsDisplayed()
         composeTestRule.onNodeWithText("Account & Cloud Sync").assertIsDisplayed()
         composeTestRule.onNodeWithText("Health Connect & Sensors").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_authScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                AuthScreen(
+                    initialMode = AuthScreenMode.WELCOME,
+                    onBack = {},
+                    onSignIn = { _, _, _ -> },
+                    onSignUp = { _, _, _ -> },
+                    onSendResetOtp = { _, cb -> cb(true, null) },
+                    onVerifyOtp = { _, _, cb -> cb(true, null) },
+                    onUpdatePassword = { _, cb -> cb(true, null) },
+                    onSignInAsGuest = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Sign in to Pulse").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Continue with Google").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Continue with Email").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Continue as Guest").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_accountSectionScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                AccountSectionScreen(
+                    state = DashboardUiState(isOnline = true),
+                    onBack = {},
+                    onSyncCloud = {},
+                    onSignOut = {},
+                    onOpenAuth = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Account & Cloud Sync").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Local Guest Vault").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign In or Register").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Supabase PostgreSQL").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Enforced / RLS").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_onboardingScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                OnboardingScreen(
+                    onComplete = {},
+                    onRequestPermissions = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Your private health vault").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Get started").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Next").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Skip").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_personalProfileScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                PersonalProfileSectionScreen(
+                    state = DashboardUiState(
+                        profileDisplayName = "Alex",
+                        heightCm = 175.0,
+                        weightKg = 68.0,
+                        useMetricUnits = true
+                    ),
+                    onBack = {},
+                    onSaveProfile = { _, _, _, _, _ -> },
+                    onSetUseMetricUnits = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Personal Profile").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Save Profile").assertIsDisplayed()
     }
 }

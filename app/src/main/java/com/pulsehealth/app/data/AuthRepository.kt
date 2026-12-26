@@ -21,6 +21,12 @@ interface AuthRepository {
     suspend fun signUpWithEmail(email: String, password: String): AuthResult
 
     /**
+     * Registers a new user with email, password, and optional display name.
+     */
+    suspend fun signUpWithEmail(email: String, password: String, displayName: String?): AuthResult =
+        signUpWithEmail(email, password)
+
+    /**
      * Enters local guest mode without an external account.
      * All health data remains strictly local on device.
      */
@@ -95,6 +101,19 @@ class NoOpAuthRepository(
 
     override suspend fun signUpWithEmail(email: String, password: String): AuthResult {
         return signInWithEmail(email, password)
+    }
+
+    override suspend fun signUpWithEmail(email: String, password: String, displayName: String?): AuthResult {
+        val trimmedName = displayName?.trim()?.takeIf { it.isNotBlank() }
+        val user = AuthUser(
+            id = "mock_user_${email.hashCode()}",
+            email = email,
+            displayName = trimmedName ?: email.substringBefore("@"),
+            isAnonymous = false
+        )
+        _currentUser.value = user
+        _authState.value = AuthState.Authenticated(user)
+        return AuthResult.Success(user)
     }
 
     override suspend fun signInAsGuest(): AuthResult {

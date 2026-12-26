@@ -59,6 +59,8 @@ class ProfileScreenComposeTest {
         composeTestRule.onNodeWithText("Keystore").assertIsDisplayed()
 
         composeTestRule.onNodeWithText("Account & Cloud Sync").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Personal Profile").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Set up").assertIsDisplayed()
         composeTestRule.onNodeWithText("Guest").assertIsDisplayed()
         composeTestRule.onNodeWithText("Health Connect & Sensors").assertIsDisplayed()
         composeTestRule.onNodeWithText("Synced").assertIsDisplayed()

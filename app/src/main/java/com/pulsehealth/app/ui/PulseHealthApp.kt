@@ -62,6 +62,7 @@ import com.pulsehealth.app.data.AuthResult
 import com.pulsehealth.app.security.BiometricAuthManager
 import com.pulsehealth.app.security.BiometricAuthResult
 import com.pulsehealth.app.ui.auth.AuthScreen
+import com.pulsehealth.app.ui.auth.AuthScreenMode
 import com.pulsehealth.app.ui.browse.BrowseScreen
 import com.pulsehealth.app.ui.components.BiometricLockOverlay
 import com.pulsehealth.app.ui.components.EmptyStateScreen
@@ -70,6 +71,7 @@ import com.pulsehealth.app.ui.sharing.SharingScreen
 import com.pulsehealth.app.ui.navigation.PulseDestination
 import com.pulsehealth.app.ui.navigation.TopLevelDestination
 import com.pulsehealth.app.ui.onboarding.OnboardingScreen
+import com.pulsehealth.app.ui.onboarding.OnboardingStep
 import com.pulsehealth.app.ui.profile.ProfileScreen
 import com.pulsehealth.app.ui.summary.FavoritesSheet
 import com.pulsehealth.app.ui.summary.SummaryScreen
@@ -157,10 +159,41 @@ fun PulseHealthApp(
             }
         )
     } else if (!state.onboardingCompleted) {
-        OnboardingScreen(
-            onComplete = { viewModel.setOnboardingCompleted(true) },
-            onRequestPermissions = { permissionLauncher.launch(viewModel.healthRepository.readPermissions) }
-        )
+        var showOnboardingAuth by remember { mutableStateOf(false) }
+        var onboardingStepOverride by remember { mutableStateOf<OnboardingStep?>(null) }
+
+        if (showOnboardingAuth) {
+            PulseAuthHostScreen(
+                initialMode = AuthScreenMode.EMAIL,
+                viewModel = viewModel,
+                fragmentActivity = fragmentActivity,
+                onFinished = {
+                    showOnboardingAuth = false
+                    onboardingStepOverride = OnboardingStep.CONSENT
+                },
+                onBack = {
+                    showOnboardingAuth = false
+                }
+            )
+        } else {
+            OnboardingScreen(
+                onComplete = { viewModel.setOnboardingCompleted(true) },
+                onRequestPermissions = {
+                    permissionLauncher.launch(viewModel.healthRepository.readPermissions)
+                },
+                externalStepOverride = onboardingStepOverride,
+                prefilledName = state.effectiveDisplayName,
+                prefilledMetricUnits = state.useMetricUnits,
+                onContinueWithEmail = { showOnboardingAuth = true },
+                onContinueAsGuest = { viewModel.signInAsGuest() },
+                onRecordConsent = { marketing -> viewModel.recordConsent(marketing) },
+                onSaveProfile = { name, dob, sex, heightCm, weightKg ->
+                    viewModel.savePersonalProfile(name, dob, sex, heightCm, weightKg)
+                },
+                onSetUseMetricUnits = viewModel::setUseMetricUnits,
+                onEnableBiometricLock = { viewModel.setBiometricLockEnabled(true) }
+            )
+        }
     } else {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -362,82 +395,18 @@ fun PulseHealthApp(
                         },
                         onToggleBiometricLock = viewModel::setBiometricLockEnabled,
                         onSetBiometricLockTimeoutSeconds = viewModel::setBiometricLockTimeoutSeconds,
-                        onOpenAuth = { navController.navigate(PulseDestination.Auth.route) }
+                        onOpenAuth = { navController.navigate(PulseDestination.Auth.route) },
+                        onSavePersonalProfile = viewModel::savePersonalProfile,
+                        onSetUseMetricUnits = viewModel::setUseMetricUnits
                     )
                 }
                 composable(PulseDestination.Auth.route) {
-                    AuthScreen(
-                        onBack = { navController.navigateUp() },
-                        onSignIn = { email, password, onError ->
-                            viewModel.signInWithEmail(email, password) { result ->
-                                when (result) {
-                                    is AuthResult.Success -> {
-                                        onError("")
-                                        navController.navigateUp()
-                                    }
-                                    is AuthResult.Error -> onError(result.message)
-                                }
-                            }
-                        },
-                        onSignUp = { email, password, onError ->
-                            viewModel.signUpWithEmail(email, password) { result ->
-                                when (result) {
-                                    is AuthResult.Success -> {
-                                        onError("")
-                                        navController.navigateUp()
-                                    }
-                                    is AuthResult.Error -> onError(result.message)
-                                }
-                            }
-                        },
-                        onSendResetOtp = { email, onResult ->
-                            viewModel.sendPasswordResetOtp(email) { result ->
-                                when (result) {
-                                    is AuthResult.Success -> onResult(true, null)
-                                    is AuthResult.Error -> onResult(false, result.message)
-                                }
-                            }
-                        },
-                        onVerifyOtp = { email, otp, onResult ->
-                            viewModel.verifyPasswordResetOtp(email, otp) { result ->
-                                when (result) {
-                                    is AuthResult.Success -> onResult(true, null)
-                                    is AuthResult.Error -> onResult(false, result.message)
-                                }
-                            }
-                        },
-                        onUpdatePassword = { newPassword, onResult ->
-                            viewModel.updatePassword(newPassword) { result ->
-                                when (result) {
-                                    is AuthResult.Success -> onResult(true, null)
-                                    is AuthResult.Error -> onResult(false, result.message)
-                                }
-                            }
-                        },
-                        onSignInAsGuest = {
-                            viewModel.signInAsGuest {
-                                navController.navigateUp()
-                            }
-                        },
-                        onBiometricSignIn = {
-                            if (fragmentActivity != null) {
-                                BiometricAuthManager.authenticate(
-                                    activity = fragmentActivity,
-                                    title = "Sign In to Pulse Health",
-                                    subtitle = "Verify your identity using biometrics or screen lock"
-                                ) { result ->
-                                    if (result is BiometricAuthResult.Success) {
-                                        viewModel.signInAsGuest {
-                                            navController.navigateUp()
-                                        }
-                                    }
-                                }
-                            } else {
-                                viewModel.signInAsGuest {
-                                    navController.navigateUp()
-                                }
-                            }
-                        }
+                    PulseAuthHostScreen(
+                        initialMode = AuthScreenMode.WELCOME,
+                        viewModel = viewModel,
+                        fragmentActivity = fragmentActivity,
+                        onFinished = { navController.navigateUp() },
+                        onBack = { navController.navigateUp() }
                     )
                 }
             }
@@ -544,4 +513,99 @@ fun PulseBottomBar(
             }
         }
     }
+}
+
+@Composable
+private fun PulseAuthHostScreen(
+    initialMode: AuthScreenMode,
+    viewModel: DashboardViewModel,
+    fragmentActivity: FragmentActivity?,
+    onFinished: () -> Unit,
+    onBack: () -> Unit
+) {
+    AuthScreen(
+        initialMode = initialMode,
+        onBack = onBack,
+        onSignIn = { email, password, onError ->
+            viewModel.signInWithEmail(email, password) { result ->
+                when (result) {
+                    is AuthResult.Success -> {
+                        onError("")
+                        onFinished()
+                    }
+                    is AuthResult.Error -> onError(result.message)
+                }
+            }
+        },
+        onSignUp = { email, password, onError ->
+            viewModel.signUpWithEmail(email, password) { result ->
+                when (result) {
+                    is AuthResult.Success -> {
+                        onError("")
+                        onFinished()
+                    }
+                    is AuthResult.Error -> onError(result.message)
+                }
+            }
+        },
+        onSignUpWithName = { email, password, displayName, onError ->
+            viewModel.signUpWithEmail(email, password, displayName) { result ->
+                when (result) {
+                    is AuthResult.Success -> {
+                        onError("")
+                        onFinished()
+                    }
+                    is AuthResult.Error -> onError(result.message)
+                }
+            }
+        },
+        onSendResetOtp = { email, onResult ->
+            viewModel.sendPasswordResetOtp(email) { result ->
+                when (result) {
+                    is AuthResult.Success -> onResult(true, null)
+                    is AuthResult.Error -> onResult(false, result.message)
+                }
+            }
+        },
+        onVerifyOtp = { email, otp, onResult ->
+            viewModel.verifyPasswordResetOtp(email, otp) { result ->
+                when (result) {
+                    is AuthResult.Success -> onResult(true, null)
+                    is AuthResult.Error -> onResult(false, result.message)
+                }
+            }
+        },
+        onUpdatePassword = { newPassword, onResult ->
+            viewModel.updatePassword(newPassword) { result ->
+                when (result) {
+                    is AuthResult.Success -> onResult(true, null)
+                    is AuthResult.Error -> onResult(false, result.message)
+                }
+            }
+        },
+        onSignInAsGuest = {
+            viewModel.signInAsGuest {
+                onFinished()
+            }
+        },
+        onBiometricSignIn = {
+            if (fragmentActivity != null) {
+                BiometricAuthManager.authenticate(
+                    activity = fragmentActivity,
+                    title = "Sign In to Pulse Health",
+                    subtitle = "Verify your identity using biometrics or screen lock"
+                ) { result ->
+                    if (result is BiometricAuthResult.Success) {
+                        viewModel.signInAsGuest {
+                            onFinished()
+                        }
+                    }
+                }
+            } else {
+                viewModel.signInAsGuest {
+                    onFinished()
+                }
+            }
+        }
+    )
 }

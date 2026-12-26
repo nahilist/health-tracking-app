@@ -133,4 +133,35 @@ class UserPreferencesRepositoryTest {
         repository.clearAllPreferences()
         assertFalse(repository.biometricLockEnabled.first())
     }
+
+    @Test
+    fun personalProfileUnitsAndConsentCanBePersistedAndCleared() = runTest(testDispatcher) {
+        assertEquals(null, repository.profileDisplayName.first())
+        assertEquals(true, repository.useMetricUnits.first())
+        assertEquals(null, repository.consentAcceptedAtMillis.first())
+
+        repository.savePersonalProfile(
+            displayName = "Morgan Lee",
+            birthDateIso = "1993-07-11",
+            assignedSex = "Female",
+            heightCm = 170.0,
+            weightKg = 64.5
+        )
+        repository.setUseMetricUnits(false)
+        repository.recordConsent(acceptedAtMillis = 1_700_000_000_000L, marketingOptIn = true)
+
+        assertEquals("Morgan Lee", repository.profileDisplayName.first())
+        assertEquals("1993-07-11", repository.birthDateIso.first())
+        assertEquals("Female", repository.assignedSex.first())
+        assertEquals(170.0, repository.heightCm.first()!!, 0.01)
+        assertEquals(64.5, repository.weightKg.first()!!, 0.01)
+        assertEquals(false, repository.useMetricUnits.first())
+        assertEquals(1_700_000_000_000L, repository.consentAcceptedAtMillis.first())
+        assertTrue(repository.marketingOptIn.first())
+
+        repository.clearAllPreferences()
+        assertEquals(null, repository.profileDisplayName.first())
+        assertEquals(true, repository.useMetricUnits.first())
+        assertEquals(null, repository.consentAcceptedAtMillis.first())
+    }
 }

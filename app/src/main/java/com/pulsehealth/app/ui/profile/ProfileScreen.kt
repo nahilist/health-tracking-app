@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulsehealth.app.data.DashboardUiState
 import com.pulsehealth.app.data.HealthConnectAvailability
+import com.pulsehealth.app.ui.auth.AuthCanvasBackground
+import com.pulsehealth.app.ui.auth.AuthHairlineBorder
+import com.pulsehealth.app.ui.auth.AuthPrimaryInk
 import com.pulsehealth.app.ui.components.AuthDialog
 import com.pulsehealth.app.ui.components.HealthCard
 import com.pulsehealth.app.ui.components.HealthConnectRationaleDialog
@@ -90,7 +94,9 @@ fun ProfileScreen(
     onSaveGoals: (waterLiters: Double, steps: Long, calories: Long, sleepMinutes: Long) -> Unit = { _, _, _, _ -> },
     onToggleBiometricLock: (Boolean) -> Unit = {},
     onSetBiometricLockTimeoutSeconds: (Long) -> Unit = {},
-    onOpenAuth: (() -> Unit)? = null
+    onOpenAuth: (() -> Unit)? = null,
+    onSavePersonalProfile: (name: String?, birthDateIso: String?, assignedSex: String?, heightCm: Double?, weightKg: Double?) -> Unit = { _, _, _, _, _ -> },
+    onSetUseMetricUnits: (Boolean) -> Unit = {}
 ) {
     var selectedSection by remember { mutableStateOf<ProfileSection?>(null) }
     var showRationaleDialog by remember { mutableStateOf(false) }
@@ -114,6 +120,15 @@ fun ProfileScreen(
         label = "ProfileSectionTransition"
     ) { section ->
         when (section) {
+            ProfileSection.PERSONAL_INFO -> {
+                PersonalProfileSectionScreen(
+                    state = state,
+                    onBack = { selectedSection = null },
+                    onSaveProfile = onSavePersonalProfile,
+                    onSetUseMetricUnits = onSetUseMetricUnits,
+                    onSaveGoals = onSaveGoals
+                )
+            }
             ProfileSection.ACCOUNT -> {
                 AccountSectionScreen(
                     state = state,
@@ -154,7 +169,8 @@ fun ProfileScreen(
                     onExportData = onExportData,
                     onExportCsv = onExportDataCsv,
                     onExportClinicalSummary = onExportClinicalSummary,
-                    onDeleteAllData = onDeleteAllData
+                    onDeleteAllData = onDeleteAllData,
+                    consentAcceptedAtMillis = state.consentAcceptedAtMillis
                 )
             }
             ProfileSection.PREFERENCES -> {
@@ -220,7 +236,7 @@ private fun ProfileHubContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(AuthCanvasBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .wrapContentWidth(Alignment.CenterHorizontally)
@@ -254,6 +270,7 @@ private fun ProfileHubContent(
 
         HealthCard(
             shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, AuthHairlineBorder),
             contentPadding = PaddingValues(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -272,9 +289,14 @@ private fun ProfileHubContent(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
+                        val displaySource = if (isSignedIn) {
+                            user.displayName?.takeIf { it.isNotBlank() } ?: user.email ?: state.effectiveDisplayName
+                        } else {
+                            state.effectiveDisplayName
+                        }
                         Text(
-                            text = if (isSignedIn) {
-                                (user.email?.firstOrNull() ?: 'U').uppercaseChar().toString()
+                            text = if (!displaySource.isNullOrBlank()) {
+                                displaySource.first().uppercaseChar().toString()
                             } else "G",
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
@@ -289,11 +311,19 @@ private fun ProfileHubContent(
                         .weight(1f)
                         .widthIn(min = 0.dp)
                 ) {
+                    val heroTitle = if (isSignedIn) {
+                        user.displayName?.takeIf { it.isNotBlank() }
+                            ?: user.email
+                            ?: state.effectiveDisplayName
+                            ?: "Member"
+                    } else {
+                        state.effectiveDisplayName ?: "Local Guest Vault"
+                    }
                     Text(
-                        text = if (isSignedIn) (user.email ?: user.displayName ?: "User") else "Local Guest Vault",
+                        text = heroTitle,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp,
-                        color = DeepCharcoal,
+                        color = AuthPrimaryInk,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -364,9 +394,34 @@ private fun ProfileHubContent(
 
             HealthCard(
                 shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, AuthHairlineBorder),
                 contentPadding = PaddingValues(0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                val personalSummary = when {
+                    state.heightCm != null && state.weightKg != null -> {
+                        val h = formatHeightValue(state.heightCm, state.useMetricUnits)
+                        val w = formatWeightValue(state.weightKg, state.useMetricUnits)
+                        val hUnit = if (state.useMetricUnits) "cm" else "in"
+                        val wUnit = if (state.useMetricUnits) "kg" else "lb"
+                        "$h $hUnit · $w $wUnit"
+                    }
+                    !state.effectiveDisplayName.isNullOrBlank() || !state.birthDateIso.isNullOrBlank() -> "Configured"
+                    else -> "Set up"
+                }
+
+                SettingsTile(
+                    section = ProfileSection.PERSONAL_INFO,
+                    statusLabel = personalSummary,
+                    statusColor = if (state.hasPersonalProfile) ExerciseGreen else WarmOrange,
+                    onClick = { onOpenSection(ProfileSection.PERSONAL_INFO) }
+                )
+
+                HorizontalDivider(
+                    color = AuthHairlineBorder,
+                    modifier = Modifier.padding(start = 66.dp)
+                )
+
                 SettingsTile(
                     section = ProfileSection.ACCOUNT,
                     statusLabel = if (isSignedIn) "Synced" else "Guest",
@@ -375,7 +430,7 @@ private fun ProfileHubContent(
                 )
 
                 HorizontalDivider(
-                    color = Color(0xFFEEF1F4),
+                    color = AuthHairlineBorder,
                     modifier = Modifier.padding(start = 66.dp)
                 )
 

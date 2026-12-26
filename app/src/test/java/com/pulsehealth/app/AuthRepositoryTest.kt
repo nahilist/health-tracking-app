@@ -196,4 +196,19 @@ class AuthRepositoryTest {
         val updateResult = repository.updatePassword("newSecurePass123")
         assertTrue(updateResult is AuthResult.Success)
     }
+
+    @Test
+    fun signUpWithEmailPreservesOptionalDisplayName() = runTest(testDispatcher) {
+        advanceUntilIdle()
+        val result = repository.signUpWithEmail(
+            email = "alex@pulse.app",
+            password = "StrongPassword123",
+            displayName = "Alex Morgan"
+        )
+        assertTrue(result is AuthResult.Success)
+        val user = (result as AuthResult.Success).user
+        assertEquals("Alex Morgan", user.displayName)
+        assertEquals("alex@pulse.app", user.email)
+        assertEquals("Alex Morgan", repository.currentUser.value?.displayName)
+    }
 }

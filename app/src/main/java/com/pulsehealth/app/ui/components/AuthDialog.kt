@@ -2,38 +2,32 @@ package com.pulsehealth.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -41,28 +35,34 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.pulsehealth.app.ui.theme.Muted
-import com.pulsehealth.app.ui.theme.PulsePink
-import com.pulsehealth.app.ui.theme.WarmOrange
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.pulsehealth.app.ui.auth.isValidAuthEmail
+import com.pulsehealth.app.ui.auth.sanitizeAuthErrorForUi
+
+private val DialogCanvas = Color(0xFFF7F7F5)
+private val DialogSurface = Color(0xFFFFFFFF)
+private val DialogBorder = Color(0xFFECEAE4)
+private val DialogPrimaryInk = Color(0xFF141413)
+private val DialogSecondaryInk = Color(0xFF6B6A65)
+private val DialogMutedInk = Color(0xFF8E8D87)
+private val DialogErrorRed = Color(0xFFD14343)
 
 @Composable
 fun AuthDialog(
@@ -71,299 +71,281 @@ fun AuthDialog(
     onSignUp: (email: String, password: String, onError: (String) -> Unit) -> Unit,
     onGuest: () -> Unit
 ) {
-    var selectedTabIndex by remember { mutableIntStateOf(0) } // 0 = Sign In, 1 = Sign Up
+    var isSignUp by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var rawErrorMessage by remember { mutableStateOf<String?>(null) }
+    var showPassword by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
-    // Double-layer sanitizer: guarantee no technical headers, URLs, or API keys are ever rendered
-    val displayError = remember(rawErrorMessage) {
-        val raw = rawErrorMessage?.trim() ?: return@remember null
-        val lower = raw.lowercase(java.util.Locale.ROOT)
-        when {
-            lower.contains("apikey") || lower.contains("bearer") || lower.contains("header") || lower.contains("url:") || lower.contains("http") ->
-                "Authentication failed. Please verify your email and password."
-            raw.length > 90 ->
-                raw.substringBefore("\n").substringBefore("URL:").trim().take(90)
-            else ->
-                raw
+    val submit: () -> Unit = {
+        if (!isLoading) {
+            focusManager.clearFocus()
+            val trimmedEmail = email.trim()
+            when {
+                trimmedEmail.isEmpty() -> errorMessage = "Enter your email"
+                !isValidAuthEmail(trimmedEmail) -> errorMessage = "Enter a valid email"
+                password.isEmpty() -> errorMessage = "Enter your password"
+                isSignUp && password.length < 8 -> errorMessage = "Use at least 8 characters"
+                else -> {
+                    isLoading = true
+                    errorMessage = null
+                    val callback: (String) -> Unit = { err ->
+                        isLoading = false
+                        errorMessage = sanitizeAuthErrorForUi(err)
+                    }
+                    if (isSignUp) {
+                        onSignUp(trimmedEmail, password, callback)
+                    } else {
+                        onSignIn(trimmedEmail, password, callback)
+                    }
+                }
+            }
         }
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surface,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-        focusedBorderColor = PulsePink,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-        focusedLabelColor = PulsePink,
-        unfocusedLabelColor = Muted,
-        focusedLeadingIconColor = PulsePink,
-        unfocusedLeadingIconColor = Muted
-    )
-
-    AlertDialog(
+    Dialog(
         onDismissRequest = { if (!isLoading) onDismiss() },
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp,
-        title = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = DialogSurface,
+            border = BorderStroke(1.dp, DialogBorder),
+            shadowElevation = 0.dp
+        ) {
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(60.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(PulsePink.copy(alpha = 0.15f), WarmOrange.copy(alpha = 0.2f))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.CloudDone,
-                        contentDescription = null,
-                        tint = PulsePink,
-                        modifier = Modifier.size(32.dp)
+                    Text(
+                        text = if (isSignUp) "Create account" else "Sign in to Pulse",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = DialogPrimaryInk,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = if (selectedTabIndex == 0) "Sign In to Pulse Health" else "Create Account",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                Text(
-                    text = "Sync and secure your health data across devices with hardware encryption.",
-                    color = Muted,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp)
-                )
-            }
-        },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                // Segmented Pill Control
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    IconButton(
+                        onClick = onDismiss,
+                        enabled = !isLoading,
+                        modifier = Modifier.size(44.dp)
                     ) {
-                        // Sign In Pill
-                        val isSignIn = selectedTabIndex == 0
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSignIn) MaterialTheme.colorScheme.surface else Color.Transparent)
-                                .clickable {
-                                    selectedTabIndex = 0
-                                    rawErrorMessage = null
-                                }
-                                .padding(vertical = 10.dp)
-                                .semantics { role = Role.Button },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "Sign In",
-                                fontWeight = if (isSignIn) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSignIn) MaterialTheme.colorScheme.onSurface else Muted,
-                                fontSize = 13.sp
-                            )
-                        }
-
-                        // Sign Up Pill
-                        val isSignUp = selectedTabIndex == 1
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSignUp) MaterialTheme.colorScheme.surface else Color.Transparent)
-                                .clickable {
-                                    selectedTabIndex = 1
-                                    rawErrorMessage = null
-                                }
-                                .padding(vertical = 10.dp)
-                                .semantics { role = Role.Button },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "Sign Up",
-                                fontWeight = if (isSignUp) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSignUp) MaterialTheme.colorScheme.onSurface else Muted,
-                                fontSize = 13.sp
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close",
+                            tint = DialogSecondaryInk
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DialogCanvas)
+                        .border(1.dp, DialogBorder, RoundedCornerShape(12.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(false to "Sign In", true to "Create Account").forEach { (tabSignUp, label) ->
+                        val selected = isSignUp == tabSignUp
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = !isLoading) {
+                                    isSignUp = tabSignUp
+                                    errorMessage = null
+                                },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) DialogSurface else Color.Transparent,
+                            border = if (selected) BorderStroke(1.dp, DialogBorder) else null,
+                            shadowElevation = 0.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (selected) DialogPrimaryInk else DialogSecondaryInk,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp)
+                                )
+                            }
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = email,
                     onValueChange = {
                         email = it
-                        rawErrorMessage = null
+                        errorMessage = null
                     },
-                    label = { Text("Email address") },
-                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                    placeholder = {
+                        Text(
+                            text = "Email",
+                            color = DialogMutedInk,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = fieldColors,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isLoading
+                    maxLines = 1,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next
+                    ),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DialogPrimaryInk,
+                        unfocusedBorderColor = DialogBorder,
+                        focusedContainerColor = DialogCanvas,
+                        unfocusedContainerColor = DialogCanvas,
+                        cursorColor = DialogPrimaryInk
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
-
-                Spacer(Modifier.height(12.dp))
 
                 OutlinedTextField(
                     value = password,
                     onValueChange = {
                         password = it
-                        rawErrorMessage = null
+                        errorMessage = null
                     },
-                    label = { Text("Password (min 6 characters)") },
-                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    placeholder = {
+                        Text(
+                            text = "Password",
+                            color = DialogMutedInk,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
+                    singleLine = true,
+                    maxLines = 1,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(
-                            onClick = { passwordVisible = !passwordVisible },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            onClick = { showPassword = !showPassword },
+                            modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
                         ) {
                             Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                                tint = Muted
+                                imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = if (showPassword) "Hide password" else "Show password",
+                                tint = DialogSecondaryInk
                             )
                         }
                     },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = fieldColors,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isLoading
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DialogPrimaryInk,
+                        unfocusedBorderColor = DialogBorder,
+                        focusedContainerColor = DialogCanvas,
+                        unfocusedContainerColor = DialogCanvas,
+                        cursorColor = DialogPrimaryInk
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 )
 
-                if (displayError != null) {
-                    Spacer(Modifier.height(14.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+                errorMessage?.let { msg ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DialogErrorRed.copy(alpha = 0.08f))
+                            .border(1.dp, DialogErrorRed.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = displayError,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                lineHeight = 16.sp
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = DialogErrorRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = DialogErrorRed,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (email.isBlank() || password.isBlank()) {
-                        rawErrorMessage = "Please enter both email and password."
-                        return@Button
-                    }
-                    isLoading = true
-                    rawErrorMessage = null
-                    if (selectedTabIndex == 0) {
-                        onSignIn(email, password) { err ->
-                            isLoading = false
-                            rawErrorMessage = err
-                        }
-                    } else {
-                        onSignUp(email, password) { err ->
-                            isLoading = false
-                            rawErrorMessage = err
-                        }
-                    }
-                },
-                enabled = !isLoading,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PulsePink),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text("Connecting...", fontWeight = FontWeight.Bold, color = Color.White)
-                } else {
-                    Text(
-                        if (selectedTabIndex == 0) "Sign In" else "Create Account",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = Color.White
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                OutlinedButton(
-                    onClick = onGuest,
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                ) {
-                    Text("Continue as Guest (Local-Only)", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                 }
 
-                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = submit,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = DialogPrimaryInk,
+                        contentColor = Color.White,
+                        disabledContainerColor = DialogPrimaryInk.copy(alpha = 0.55f)
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("auth_dialog_submit")
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(
+                            text = if (isSignUp) "Create Account" else "Sign In",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
 
                 TextButton(
-                    onClick = onDismiss,
-                    enabled = !isLoading
+                    onClick = onGuest,
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
                 ) {
-                    Text("Cancel", color = Muted, fontSize = 13.sp)
+                    Text(
+                        text = "Continue as Guest",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                        color = DialogSecondaryInk,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
-    )
+    }
 }
