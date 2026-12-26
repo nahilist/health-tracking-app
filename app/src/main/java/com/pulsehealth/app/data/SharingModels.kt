@@ -9,14 +9,28 @@ enum class ShareRelationship(val label: String) {
     DOCTOR("Healthcare provider"),
     PARTNER("Partner"),
     COACH("Fitness coach"),
-    FRIEND("Friend")
+    FRIEND("Friend");
+
+    fun shortLabel(): String = when (this) {
+        FAMILY -> "Family"
+        DOCTOR -> "Doctor"
+        PARTNER -> "Partner"
+        COACH -> "Coach"
+        FRIEND -> "Friend"
+    }
 }
 
 @Serializable
 enum class ShareDuration(val label: String, val days: Int?) {
     ONE_WEEK("7 Days (Review)", 7),
     ONE_MONTH("30 Days", 30),
-    INDEFINITE("Until revoked", null)
+    INDEFINITE("Until revoked", null);
+
+    fun shortLabel(): String = when (this) {
+        ONE_WEEK -> "7 Days"
+        ONE_MONTH -> "30 Days"
+        INDEFINITE -> "Forever"
+    }
 }
 
 @Serializable
