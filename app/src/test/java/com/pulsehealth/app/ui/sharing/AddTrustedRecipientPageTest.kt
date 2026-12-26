@@ -31,7 +31,7 @@ class AddTrustedRecipientPageTest {
     val composeTestRule = createComposeRule()
 
     @Test
-    fun addTrustedRecipientContent_rendersAppleHeaderAndAllSections() {
+    fun addTrustedRecipientContent_rendersMinimalHeaderAndAllSections() {
         composeTestRule.setContent {
             PulseTheme {
                 AddTrustedRecipientContent(
@@ -41,33 +41,33 @@ class AddTrustedRecipientPageTest {
             }
         }
 
-        // Header & Hero
         composeTestRule.onNodeWithText("Share Health Data").assertIsDisplayed()
         composeTestRule.onNodeWithText("Cancel").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Share with Someone").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Share").assertIsDisplayed()
 
-        // Section 1: Recipient
         composeTestRule.onNodeWithText("RECIPIENT").assertIsDisplayed()
         composeTestRule.onNodeWithText("Recipient Name *").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Healthcare provider").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Family member").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Doctor").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Family").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Partner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Coach").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Friend").assertIsDisplayed()
 
-        // Section 2: Permissions
-        composeTestRule.onAllNodesWithText("HEALTH DATA PERMISSIONS", substring = true).onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("METRICS (4)").onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText("Steps").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Active Calories").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Exercise Minutes").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Stand Hours").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Activity Overview").assertIsDisplayed()
         composeTestRule.onNodeWithText("Heart Rate").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Sleep & Rest").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Hydration Intake").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sleep").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Hydration").assertIsDisplayed()
 
-        // Section 3: Duration
-        composeTestRule.onNodeWithText("ACCESS DURATION").assertIsDisplayed()
+        composeTestRule.onNodeWithText("DURATION").assertIsDisplayed()
+        composeTestRule.onNodeWithText("7 Days").assertIsDisplayed()
         composeTestRule.onNodeWithText("30 Days").assertIsDisplayed()
-        composeTestRule.onNodeWithText("RECOMMENDED").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Forever").assertIsDisplayed()
 
-        // Privacy card
-        composeTestRule.onNodeWithText("Private & End-to-End Encrypted").assertIsDisplayed()
-
-        // Sticky button (disabled initially since name is empty)
         composeTestRule.onNodeWithContentDescription("Authorize and save trusted recipient").assertIsNotEnabled()
     }
 
@@ -75,7 +75,6 @@ class AddTrustedRecipientPageTest {
     fun addTrustedRecipientContent_authorizesSuccessfullyWithSelectedInputs() {
         var confirmedName: String? = null
         var confirmedRelationship: ShareRelationship? = null
-        var confirmedContactId: String? = null
         var confirmedMetrics: Set<String>? = null
         var confirmedDuration: ShareDuration? = null
 
@@ -83,10 +82,9 @@ class AddTrustedRecipientPageTest {
             PulseTheme {
                 AddTrustedRecipientContent(
                     onDismiss = {},
-                    onConfirm = { name, rel, contactId, metrics, duration ->
+                    onConfirm = { name, rel, _, metrics, duration ->
                         confirmedName = name
                         confirmedRelationship = rel
-                        confirmedContactId = contactId
                         confirmedMetrics = metrics
                         confirmedDuration = duration
                     }
@@ -94,17 +92,10 @@ class AddTrustedRecipientPageTest {
             }
         }
 
-        // Enter Name
-        composeTestRule.onNodeWithText("e.g. Dr. Sarah Chen or Mom")
-            .performTextInput("Dr. House")
+        composeTestRule.onNodeWithText("Name").performTextInput("Dr. House")
+        composeTestRule.onNodeWithText("Family").performClick()
+        composeTestRule.onNodeWithText("Forever").performClick()
 
-        // Select Relationship: Family member
-        composeTestRule.onNodeWithText("Family member").performClick()
-
-        // Select Duration: Until revoked
-        composeTestRule.onNodeWithText("Until revoked").performClick()
-
-        // Authorize button should now be enabled
         val authorizeButton = composeTestRule.onNodeWithContentDescription("Authorize and save trusted recipient")
         authorizeButton.assertIsEnabled()
         authorizeButton.performClick()
@@ -129,17 +120,11 @@ class AddTrustedRecipientPageTest {
             }
         }
 
-        // Click "Clear"
-        composeTestRule.onNodeWithText("Clear").performClick()
-        composeTestRule.onAllNodesWithText("HEALTH DATA PERMISSIONS (0)").onFirst().assertIsDisplayed()
-
-        // Click "All"
         composeTestRule.onNodeWithText("All").performClick()
-        composeTestRule.onAllNodesWithText("HEALTH DATA PERMISSIONS (8)").onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("METRICS (8)").onFirst().assertIsDisplayed()
 
-        // Click "Essential"
         composeTestRule.onNodeWithText("Essential").performClick()
-        composeTestRule.onAllNodesWithText("HEALTH DATA PERMISSIONS (4)").onFirst().assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("METRICS (4)").onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -166,13 +151,11 @@ class AddTrustedRecipientPageTest {
 
         composeTestRule.onNodeWithText("Edit Permissions").assertIsDisplayed()
         composeTestRule.onNodeWithText("Dr. Lisa Cuddy").assertIsDisplayed()
-        composeTestRule.onNodeWithText("AUTHORIZED METRICS (2)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("METRICS (2)").assertIsDisplayed()
 
-        // Click "All"
         composeTestRule.onNodeWithText("All").performClick()
-        composeTestRule.onNodeWithText("AUTHORIZED METRICS (8)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("METRICS (8)").assertIsDisplayed()
 
-        // Save
         composeTestRule.onNodeWithText("Save Permissions").performClick()
 
         assertNotNull(savedMetrics)

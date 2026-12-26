@@ -17,6 +17,7 @@ import com.pulsehealth.app.ui.components.BiometricLockOverlay
 import com.pulsehealth.app.ui.detail.DetailScreen
 import com.pulsehealth.app.ui.navigation.TopLevelDestination
 import com.pulsehealth.app.ui.sharing.AddTrustedRecipientContent
+import com.pulsehealth.app.ui.sharing.SharingScreen
 import com.pulsehealth.app.ui.summary.LogHydrationBottomSheet
 import com.pulsehealth.app.ui.summary.SummaryScreen
 import com.pulsehealth.app.ui.theme.PulseTheme
@@ -247,8 +248,38 @@ class ResponsiveLayoutAuditTest {
         }
 
         composeTestRule.onNodeWithText("Share Health Data").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Share with Someone").assertIsDisplayed()
         composeTestRule.onNodeWithText("RECIPIENT").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Doctor").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Authorize and save trusted recipient").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_sharingScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                SharingScreen(
+                    state = DashboardUiState(),
+                    padding = PaddingValues(0.dp),
+                    onAddContact = { _, _, _, _, _ -> },
+                    onUpdateMetrics = { _, _ -> },
+                    onRevokeContact = {},
+                    onDeleteContact = {},
+                    onExportPackage = { _, _, _ ->
+                        com.pulsehealth.app.data.ExportedHealthPackage(
+                            periodRange = "Today",
+                            sharedMetrics = emptyMap()
+                        )
+                    },
+                    onFormatShareText = { "" }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Sharing").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Encrypted · Invite only").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add Contact").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Export Report").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No active shares").assertIsDisplayed()
     }
 }
