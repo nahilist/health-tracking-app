@@ -153,6 +153,30 @@ class DashboardViewModelTest {
         private val _biometricTimeout = MutableStateFlow(0L)
         override val biometricLockTimeoutSeconds: Flow<Long> = _biometricTimeout.asStateFlow()
 
+        private val _profileName = MutableStateFlow<String?>(null)
+        override val profileDisplayName: Flow<String?> = _profileName.asStateFlow()
+
+        private val _birthDateIso = MutableStateFlow<String?>(null)
+        override val birthDateIso: Flow<String?> = _birthDateIso.asStateFlow()
+
+        private val _assignedSex = MutableStateFlow<String?>(null)
+        override val assignedSex: Flow<String?> = _assignedSex.asStateFlow()
+
+        private val _heightCm = MutableStateFlow<Double?>(null)
+        override val heightCm: Flow<Double?> = _heightCm.asStateFlow()
+
+        private val _weightKg = MutableStateFlow<Double?>(null)
+        override val weightKg: Flow<Double?> = _weightKg.asStateFlow()
+
+        private val _useMetric = MutableStateFlow(true)
+        override val useMetricUnits: Flow<Boolean> = _useMetric.asStateFlow()
+
+        private val _consentAt = MutableStateFlow<Long?>(null)
+        override val consentAcceptedAtMillis: Flow<Long?> = _consentAt.asStateFlow()
+
+        private val _marketingOptIn = MutableStateFlow(false)
+        override val marketingOptIn: Flow<Boolean> = _marketingOptIn.asStateFlow()
+
         override suspend fun toggleCard(id: String) {
             val current = _hidden.value.toMutableSet()
             if (!current.add(id)) current.remove(id)
@@ -204,6 +228,29 @@ class DashboardViewModelTest {
             _biometricTimeout.value = seconds
         }
 
+        override suspend fun savePersonalProfile(
+            displayName: String?,
+            birthDateIso: String?,
+            assignedSex: String?,
+            heightCm: Double?,
+            weightKg: Double?
+        ) {
+            _profileName.value = displayName
+            _birthDateIso.value = birthDateIso
+            _assignedSex.value = assignedSex
+            _heightCm.value = heightCm
+            _weightKg.value = weightKg
+        }
+
+        override suspend fun setUseMetricUnits(useMetric: Boolean) {
+            _useMetric.value = useMetric
+        }
+
+        override suspend fun recordConsent(acceptedAtMillis: Long, marketingOptIn: Boolean) {
+            _consentAt.value = acceptedAtMillis
+            _marketingOptIn.value = marketingOptIn
+        }
+
         override suspend fun clearAllPreferences() {
             _hidden.value = emptySet()
             _goal.value = 2.0
@@ -215,6 +262,14 @@ class DashboardViewModelTest {
             _quietEnd.value = 8
             _biometricLock.value = false
             _biometricTimeout.value = 0L
+            _profileName.value = null
+            _birthDateIso.value = null
+            _assignedSex.value = null
+            _heightCm.value = null
+            _weightKg.value = null
+            _useMetric.value = true
+            _consentAt.value = null
+            _marketingOptIn.value = false
         }
     }
 
@@ -726,6 +781,14 @@ class DashboardViewModelTest {
         assertEquals(3, viewModel.uiState.value.reminderIntervalHours)
         assertEquals(3, reminderScheduler.scheduledInterval)
 
+        viewModel.setQuietHours(23, 7)
+        advanceUntilIdle()
+
+        assertEquals(23, viewModel.uiState.value.quietHoursStartHour)
+        assertEquals(7, viewModel.uiState.value.quietHoursEndHour)
+        assertEquals(23, reminderScheduler.lastSettings?.quietHoursStartHour)
+        assertEquals(7, reminderScheduler.lastSettings?.quietHoursEndHour)
+
         viewModel.setRemindersEnabled(false)
         advanceUntilIdle()
 
@@ -1030,5 +1093,42 @@ class DashboardViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.biometricLockEnabled)
         assertTrue(viewModel.uiState.value.isAppUnlocked)
+    }
+
+    @Test
+    fun savePersonalProfileAndConsent_updatesUiState() = runTest {
+        val prefs = FakePreferencesRepository()
+        val viewModel = DashboardViewModel(
+            savedStateHandle = SavedStateHandle(),
+            hydrationRepository = FakeHydrationRepository(),
+            preferencesRepository = prefs,
+            healthRepository = FakeHealthConnectRepository()
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        advanceUntilIdle()
+
+        viewModel.savePersonalProfile(
+            displayName = "Taylor",
+            birthDateIso = "1994-05-20",
+            assignedSex = "Male",
+            heightCm = 180.0,
+            weightKg = 75.0
+        )
+        viewModel.setUseMetricUnits(false)
+        viewModel.recordConsent(marketingOptIn = true)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertEquals("Taylor", state.effectiveDisplayName)
+        assertEquals("1994-05-20", state.birthDateIso)
+        assertEquals("Male", state.assignedSex)
+        assertEquals(180.0, state.heightCm!!, 0.01)
+        assertEquals(75.0, state.weightKg!!, 0.01)
+        assertFalse(state.useMetricUnits)
+        assertTrue(state.hasPersonalProfile)
+        assertTrue(state.consentAcceptedAtMillis != null)
+        assertTrue(state.marketingOptIn)
     }
 }

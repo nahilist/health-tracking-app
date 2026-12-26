@@ -66,7 +66,11 @@ class DefaultAppContainer(private val applicationContext: Context) : AppContaine
     override val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
     override val reminderScheduler: ReminderScheduler by lazy {
-        WorkManagerReminderScheduler(applicationContext)
+        WorkManagerReminderScheduler(
+            context = applicationContext,
+            clock = clock,
+            zoneId = zoneId
+        )
     }
 
     override val networkMonitor: NetworkMonitor by lazy {

@@ -1,5 +1,9 @@
 package com.pulsehealth.app.notifications
 
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
 /**
  * Configuration for local opt-in hydration reminders.
  *
@@ -14,6 +18,9 @@ data class ReminderSettings(
     val quietHoursStartHour: Int = 22,
     val quietHoursEndHour: Int = 8
 ) {
+    val hasQuietHours: Boolean
+        get() = quietHoursStartHour != quietHoursEndHour
+
     /**
      * Checks whether the given hour falls inside the configured quiet hours window.
      */
@@ -26,8 +33,35 @@ data class ReminderSettings(
             // Same day window: e.g. 13:00 to 15:00
             currentHour in quietHoursStartHour until quietHoursEndHour
         } else {
-            // Start == End means no quiet window
+            // Start == End means quiet hours disabled
             false
         }
+    }
+
+    /**
+     * Computes the next epoch millisecond at which a reminder should trigger, advancing past
+     * quiet hours to [quietHoursEndHour]:00 when the interval lands inside a quiet window.
+     */
+    fun nextTriggerEpochMillis(
+        nowEpochMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Long {
+        val now = Instant.ofEpochMilli(nowEpochMillis).atZone(zoneId)
+        val hours = intervalHours.coerceIn(1, 12).toLong()
+        val candidate = now.plusHours(hours)
+        if (!hasQuietHours || !isQuietTime(candidate.hour)) {
+            return candidate.toInstant().toEpochMilli()
+        }
+
+        var nextAllowed = candidate
+            .withHour(quietHoursEndHour.coerceIn(0, 23))
+            .withMinute(0)
+            .withSecond(0)
+            .withNano(0)
+
+        if (!nextAllowed.isAfter(candidate)) {
+            nextAllowed = nextAllowed.plusDays(1)
+        }
+        return nextAllowed.toInstant().toEpochMilli()
     }
 }

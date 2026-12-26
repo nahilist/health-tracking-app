@@ -2,20 +2,22 @@ package com.pulsehealth.app.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,28 +25,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,48 +58,42 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pulsehealth.app.ui.theme.ExerciseGreen
-import com.pulsehealth.app.ui.theme.ForestEmerald
-import com.pulsehealth.app.ui.theme.ForestEmeraldDark
-import com.pulsehealth.app.ui.theme.ForestEmeraldLight
-import com.pulsehealth.app.ui.theme.Muted
-import com.pulsehealth.app.ui.theme.SoftCreamBackground
-import com.pulsehealth.app.ui.theme.WarmAccent
-import com.pulsehealth.app.ui.theme.WarmAccentLight
-import com.pulsehealth.app.ui.theme.WarmOrange
+import com.pulsehealth.app.ui.components.PolicyDocumentType
+import com.pulsehealth.app.ui.components.PolicyPreviewDialog
+import kotlinx.coroutines.delay
 
-/**
- * Distinct workflow modes for the unified executive authentication experience,
- * matching the 6-screen mobile design specification.
- */
 enum class AuthScreenMode {
     WELCOME,
+    EMAIL,
     SIGN_IN,
     SIGN_UP,
     FORGOT_PASSWORD,
@@ -110,9 +101,35 @@ enum class AuthScreenMode {
     RESET_PASSWORD
 }
 
+private val EmailPattern = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+
+internal fun isValidAuthEmail(email: String): Boolean =
+    EmailPattern.matches(email.trim())
+
+internal fun sanitizeAuthErrorForUi(raw: String?): String? {
+    val cleaned = raw
+        ?.replace(Regex("https?://\\S+"), "")
+        ?.replace(Regex("(?i)(bearer|apikey|authorization)\\s*[:=]?\\s*\\S+"), "")
+        ?.replace(Regex("\\s+"), " ")
+        ?.trim()
+    return cleaned?.takeIf { it.isNotEmpty() }
+}
+
+private fun calculatePasswordStrength(password: String): Int {
+    if (password.isEmpty()) return 0
+    var score = 0
+    if (password.length >= 8) score++
+    if (password.any { it.isUpperCase() } && password.any { it.isLowerCase() }) score++
+    if (password.any { it.isDigit() } || password.any { !it.isLetterOrDigit() }) score++
+    return score.coerceIn(1, 3)
+}
+
+/**
+ * Progressive single-focus authentication screen for Pulse Health.
+ */
 @Composable
 fun AuthScreen(
-    initialMode: AuthScreenMode = AuthScreenMode.SIGN_IN,
+    initialMode: AuthScreenMode = AuthScreenMode.WELCOME,
     onBack: () -> Unit,
     onSignIn: (email: String, password: String, onError: (String) -> Unit) -> Unit,
     onSignUp: (email: String, password: String, onError: (String) -> Unit) -> Unit,
@@ -120,73 +137,86 @@ fun AuthScreen(
     onVerifyOtp: (email: String, otp: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onUpdatePassword: (newPassword: String, onResult: (Boolean, String?) -> Unit) -> Unit,
     onSignInAsGuest: () -> Unit,
-    onBiometricSignIn: () -> Unit = {},
-    modifier: Modifier = Modifier
+    @Suppress("UNUSED_PARAMETER") onBiometricSignIn: () -> Unit = {},
+    onSignUpWithName: ((email: String, password: String, displayName: String?, onError: (String) -> Unit) -> Unit)? = null,
+    onGoogleSignIn: ((onResult: (Boolean, String?) -> Unit) -> Unit)? = null
 ) {
-    var mode by remember { mutableStateOf(initialMode) }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var confirmPasswordVisible by remember { mutableStateOf(false) }
-    var rememberMe by remember { mutableStateOf(true) }
-    var agreeToTerms by remember { mutableStateOf(false) }
-    var rawErrorMessage by remember { mutableStateOf<String?>(null) }
-    var successMessage by remember { mutableStateOf<String?>(null) }
+    var mode by rememberSaveable(initialMode) { mutableStateOf(initialMode) }
+    var email by rememberSaveable { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var otpCode by rememberSaveable { mutableStateOf("") }
+    var cameFromEmailStep by rememberSaveable { mutableStateOf(false) }
+
+    var showPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var resetSent by remember { mutableStateOf(false) }
+    var resendSecondsLeft by remember { mutableIntStateOf(0) }
+    var resendEpoch by remember { mutableIntStateOf(0) }
+    var openPolicy by remember { mutableStateOf<PolicyDocumentType?>(null) }
 
-    // OTP state (6 digits)
-    val otpDigits = remember { mutableStateListOf("", "", "", "", "", "") }
+    LaunchedEffect(mode, resendEpoch) {
+        if (mode == AuthScreenMode.VERIFY_OTP && resendSecondsLeft > 0) {
+            while (resendSecondsLeft > 0) {
+                delay(1000L)
+                resendSecondsLeft--
+            }
+        }
+    }
 
-    // Handle system back navigation
-    BackHandler {
+    val navigateBack: () -> Unit = {
+        errorMessage = null
+        statusMessage = null
         when (mode) {
             AuthScreenMode.WELCOME -> onBack()
-            AuthScreenMode.SIGN_IN -> {
+            AuthScreenMode.EMAIL -> {
                 if (initialMode == AuthScreenMode.WELCOME) {
                     mode = AuthScreenMode.WELCOME
                 } else {
                     onBack()
                 }
             }
-            AuthScreenMode.SIGN_UP -> mode = AuthScreenMode.SIGN_IN
-            AuthScreenMode.FORGOT_PASSWORD -> mode = AuthScreenMode.SIGN_IN
-            AuthScreenMode.VERIFY_OTP -> mode = AuthScreenMode.FORGOT_PASSWORD
-            AuthScreenMode.RESET_PASSWORD -> mode = AuthScreenMode.VERIFY_OTP
+            AuthScreenMode.SIGN_IN -> {
+                if (cameFromEmailStep) {
+                    mode = AuthScreenMode.EMAIL
+                } else if (initialMode == AuthScreenMode.WELCOME) {
+                    mode = AuthScreenMode.WELCOME
+                } else {
+                    onBack()
+                }
+            }
+            AuthScreenMode.SIGN_UP -> {
+                if (initialMode == AuthScreenMode.SIGN_UP) {
+                    onBack()
+                } else {
+                    mode = AuthScreenMode.SIGN_IN
+                }
+            }
+            AuthScreenMode.FORGOT_PASSWORD -> {
+                resetSent = false
+                mode = AuthScreenMode.SIGN_IN
+            }
+            AuthScreenMode.VERIFY_OTP -> {
+                otpCode = ""
+                mode = AuthScreenMode.FORGOT_PASSWORD
+            }
+            AuthScreenMode.RESET_PASSWORD -> {
+                confirmPassword = ""
+                mode = AuthScreenMode.VERIFY_OTP
+            }
         }
     }
 
-    // Double-layer sanitizer: Guarantee that NO technical headers, URLs, or API keys ever leak to the screen
-    val displayError = remember(rawErrorMessage) {
-        val raw = rawErrorMessage?.trim() ?: return@remember null
-        val lower = raw.lowercase(java.util.Locale.ROOT)
-        when {
-            lower.contains("apikey") || lower.contains("bearer") || lower.contains("header") ||
-                    lower.contains("url:") || lower.contains("http") || lower.contains("sb_publishable") ->
-                "Authentication failed. Please verify your email and credentials."
-            raw.length > 90 ->
-                raw.substringBefore("\n").substringBefore("URL:").trim().take(90)
-            else -> raw
-        }
-    }
-
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color(0xFFF6F8F7),
-        unfocusedContainerColor = Color(0xFFF6F8F7),
-        disabledContainerColor = Color(0xFFECEFEF),
-        focusedBorderColor = ForestEmerald,
-        unfocusedBorderColor = Color(0xFFE2E8E6),
-        focusedLabelColor = ForestEmerald,
-        unfocusedLabelColor = Muted,
-        focusedLeadingIconColor = ForestEmerald,
-        unfocusedLeadingIconColor = Muted,
-        cursorColor = ForestEmerald
-    )
+    BackHandler(onBack = navigateBack)
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(SoftCreamBackground)
+            .background(AuthCanvasBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -194,1413 +224,1386 @@ fun AuthScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .wrapContentWidth(Alignment.CenterHorizontally)
-                .widthIn(max = 520.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top Navigation Bar (with Back button when not on welcome screen)
             Row(
                 modifier = Modifier
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (mode != AuthScreenMode.WELCOME) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = AuthCardSurface,
+                    border = BorderStroke(1.dp, AuthHairlineBorder),
+                    shadowElevation = 0.dp
+                ) {
                     IconButton(
-                        onClick = {
-                            when (mode) {
-                                AuthScreenMode.WELCOME -> onBack()
-                                AuthScreenMode.SIGN_IN -> {
-                                    if (initialMode == AuthScreenMode.WELCOME) {
-                                        mode = AuthScreenMode.WELCOME
-                                    } else {
-                                        onBack()
-                                    }
-                                }
-                                AuthScreenMode.SIGN_UP -> mode = AuthScreenMode.SIGN_IN
-                                AuthScreenMode.FORGOT_PASSWORD -> mode = AuthScreenMode.SIGN_IN
-                                AuthScreenMode.VERIFY_OTP -> mode = AuthScreenMode.FORGOT_PASSWORD
-                                AuthScreenMode.RESET_PASSWORD -> mode = AuthScreenMode.VERIFY_OTP
-                            }
-                        },
-                        modifier = Modifier.size(44.dp)
+                        onClick = navigateBack,
+                        enabled = !isLoading,
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = ForestEmeraldDark
+                            tint = AuthPrimaryInk
                         )
                     }
                 }
-                Spacer(Modifier.weight(1f))
+
+                if (mode != AuthScreenMode.WELCOME) {
+                    PulseBrandHeaderArt(
+                        compact = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
 
-            // Top Artistic Botanical Health Header
-            PulseBrandHeaderArt(
-                isCompact = mode != AuthScreenMode.WELCOME,
-                showTagline = mode == AuthScreenMode.WELCOME
-            )
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Bottom White Curved Sheet Container
             Surface(
-                shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-                shadowElevation = 10.dp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                color = AuthCardSurface,
+                border = BorderStroke(1.dp, AuthHairlineBorder),
+                shadowElevation = 0.dp
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(top = 28.dp, bottom = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    // Inline Error Notice (Zero technical leak guaranteed)
-                    AnimatedVisibility(visible = displayError != null) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = displayError ?: "",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                    }
-
-                    // Inline Success Notice
-                    AnimatedVisibility(visible = successMessage != null) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = ForestEmeraldLight,
-                            border = BorderStroke(1.dp, ForestEmerald.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 16.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = ForestEmerald,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    text = successMessage ?: "",
-                                    color = ForestEmeraldDark,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                    }
-
-                    // Animated Switch Between Auth Screen Modes
-                    AnimatedContent(
-                        targetState = mode,
-                        transitionSpec = {
-                            if (targetState.ordinal > initialState.ordinal) {
-                                slideInHorizontally { width -> width } + fadeIn() togetherWith
-                                        slideOutHorizontally { width -> -width } + fadeOut()
-                            } else {
-                                slideInHorizontally { width -> -width } + fadeIn() togetherWith
-                                        slideOutHorizontally { width -> width } + fadeOut()
-                            }
-                        },
-                        label = "AuthModeTransition"
-                    ) { targetMode ->
-                        when (targetMode) {
+                AnimatedContent(
+                    targetState = mode,
+                    transitionSpec = {
+                        fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                    },
+                    label = "auth_step_transition"
+                ) { currentMode ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when (currentMode) {
                             AuthScreenMode.WELCOME -> {
-                                WelcomeContent(
-                                    onGetStarted = {
-                                        rawErrorMessage = null
-                                        successMessage = null
-                                        mode = AuthScreenMode.SIGN_UP
-                                    },
-                                    onSignIn = {
-                                        rawErrorMessage = null
-                                        successMessage = null
-                                        mode = AuthScreenMode.SIGN_IN
-                                    },
-                                    onGuestClick = onSignInAsGuest
+                                PulseBrandHeaderArt(compact = false)
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(text = "Sign in to Pulse")
+                                    AuthStepSubtitle(text = "Sync your health vault")
+                                }
+
+                                GoogleContinueButton(
+                                    enabled = !isLoading,
+                                    onClick = {
+                                        if (isLoading) return@GoogleContinueButton
+                                        errorMessage = null
+                                        statusMessage = null
+                                        if (onGoogleSignIn != null) {
+                                            isLoading = true
+                                            onGoogleSignIn { success, msg ->
+                                                isLoading = false
+                                                if (!success) {
+                                                    errorMessage = sanitizeAuthErrorForUi(msg)
+                                                        ?: "Google sign-in unavailable"
+                                                }
+                                            }
+                                        } else {
+                                            statusMessage = "Google sign-in unavailable"
+                                        }
+                                    }
                                 )
-                            }
-                            AuthScreenMode.SIGN_IN -> {
-                                SignInContent(
-                                    email = email,
-                                    onEmailChange = { email = it; rawErrorMessage = null },
-                                    password = password,
-                                    onPasswordChange = { password = it; rawErrorMessage = null },
-                                    passwordVisible = passwordVisible,
-                                    onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
-                                    rememberMe = rememberMe,
-                                    onToggleRememberMe = { rememberMe = it },
-                                    isLoading = isLoading,
-                                    fieldColors = fieldColors,
-                                    onForgotPasswordClick = {
-                                        rawErrorMessage = null
-                                        successMessage = null
-                                        mode = AuthScreenMode.FORGOT_PASSWORD
+
+                                AuthPrimaryButton(
+                                    text = "Continue with Email",
+                                    isLoading = false,
+                                    enabled = !isLoading,
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Email,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                            tint = Color.White
+                                        )
                                     },
-                                    onSignInSubmit = {
-                                        if (email.isBlank() || password.isBlank()) {
-                                            rawErrorMessage = "Please enter your email and password."
-                                            return@SignInContent
-                                        }
-                                        isLoading = true
-                                        rawErrorMessage = null
-                                        onSignIn(email, password) { err ->
-                                            isLoading = false
-                                            rawErrorMessage = err
-                                        }
-                                    },
-                                    onGuestClick = onSignInAsGuest,
-                                    onBiometricClick = onBiometricSignIn,
-                                    onNavigateToSignUp = {
-                                        rawErrorMessage = null
-                                        successMessage = null
-                                        mode = AuthScreenMode.SIGN_UP
+                                    onClick = {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        mode = AuthScreenMode.EMAIL
+                                    }
+                                )
+
+                                statusMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = false)
+                                }
+                                errorMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = true)
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.weight(1f),
+                                        color = AuthHairlineBorder
+                                    )
+                                    Text(
+                                        text = "or",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AuthMutedInk,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.weight(1f),
+                                        color = AuthHairlineBorder
+                                    )
+                                }
+
+                                AuthGuestButton(
+                                    enabled = !isLoading,
+                                    onClick = {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        onSignInAsGuest()
                                     }
                                 )
                             }
-                            AuthScreenMode.SIGN_UP -> {
-                                SignUpContent(
-                                    email = email,
-                                    onEmailChange = { email = it; rawErrorMessage = null },
-                                    password = password,
-                                    onPasswordChange = { password = it; rawErrorMessage = null },
-                                    confirmPassword = confirmPassword,
-                                    onConfirmPasswordChange = { confirmPassword = it; rawErrorMessage = null },
-                                    passwordVisible = passwordVisible,
-                                    onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
-                                    confirmPasswordVisible = confirmPasswordVisible,
-                                    onToggleConfirmPasswordVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
-                                    agreeToTerms = agreeToTerms,
-                                    onToggleAgreeToTerms = { agreeToTerms = it },
-                                    isLoading = isLoading,
-                                    fieldColors = fieldColors,
-                                    onSignUpSubmit = {
-                                        if (email.isBlank() || password.isBlank() || confirmPassword.isBlank()) {
-                                            rawErrorMessage = "Please fill in all account fields."
-                                            return@SignUpContent
-                                        }
-                                        if (password != confirmPassword) {
-                                            rawErrorMessage = "Passwords do not match. Please re-enter."
-                                            return@SignUpContent
-                                        }
-                                        if (!agreeToTerms) {
-                                            rawErrorMessage = "Please accept the Privacy Policy to create an account."
-                                            return@SignUpContent
-                                        }
-                                        isLoading = true
-                                        rawErrorMessage = null
-                                        onSignUp(email, password) { err ->
-                                            isLoading = false
-                                            rawErrorMessage = err
-                                        }
-                                    },
-                                    onGuestClick = onSignInAsGuest,
-                                    onBiometricClick = onBiometricSignIn,
-                                    onNavigateToSignIn = {
-                                        rawErrorMessage = null
-                                        successMessage = null
+
+                            AuthScreenMode.EMAIL -> {
+                                val focusManager = LocalFocusManager.current
+                                val continueWithEmail: () -> Unit = {
+                                    focusManager.clearFocus()
+                                    val trimmed = email.trim()
+                                    if (trimmed.isEmpty()) {
+                                        errorMessage = "Enter your email"
+                                    } else if (!isValidAuthEmail(trimmed)) {
+                                        errorMessage = "Enter a valid email"
+                                    } else {
+                                        email = trimmed
+                                        errorMessage = null
+                                        statusMessage = null
+                                        cameFromEmailStep = true
                                         mode = AuthScreenMode.SIGN_IN
                                     }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(text = "Enter your email")
+                                    AuthStepSubtitle(text = "Continue to your Pulse account")
+                                }
+
+                                AuthEmailField(
+                                    value = email,
+                                    onValueChange = {
+                                        email = it
+                                        errorMessage = null
+                                    },
+                                    isError = errorMessage != null,
+                                    imeAction = ImeAction.Next,
+                                    onImeAction = continueWithEmail
+                                )
+
+                                errorMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = true)
+                                }
+
+                                AuthPrimaryButton(
+                                    text = "Continue",
+                                    isLoading = false,
+                                    enabled = !isLoading,
+                                    onClick = continueWithEmail
                                 )
                             }
+
+                            AuthScreenMode.SIGN_IN, AuthScreenMode.SIGN_UP -> {
+                                val isSignUp = currentMode == AuthScreenMode.SIGN_UP
+                                val focusManager = LocalFocusManager.current
+
+                                AuthModeSegmentedToggle(
+                                    isSignUp = isSignUp,
+                                    enabled = !isLoading,
+                                    onSelectSignIn = {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        mode = AuthScreenMode.SIGN_IN
+                                    },
+                                    onSelectSignUp = {
+                                        errorMessage = null
+                                        statusMessage = null
+                                        mode = AuthScreenMode.SIGN_UP
+                                    }
+                                )
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(
+                                        text = if (isSignUp) "Create your account" else "Welcome back"
+                                    )
+                                    AuthStepSubtitle(
+                                        text = if (isSignUp) {
+                                            "Back up local data safely"
+                                        } else {
+                                            "Enter your password to continue"
+                                        }
+                                    )
+                                }
+
+                                if (cameFromEmailStep && email.isNotBlank()) {
+                                    EmailSummaryPill(
+                                        email = email.trim(),
+                                        enabled = !isLoading,
+                                        onChangeClick = {
+                                            errorMessage = null
+                                            statusMessage = null
+                                            mode = AuthScreenMode.EMAIL
+                                        }
+                                    )
+                                } else {
+                                    AuthEmailField(
+                                        value = email,
+                                        onValueChange = {
+                                            email = it
+                                            errorMessage = null
+                                        },
+                                        isError = errorMessage != null && !isValidAuthEmail(email),
+                                        imeAction = ImeAction.Next,
+                                        onImeAction = {}
+                                    )
+                                }
+
+                                if (isSignUp) {
+                                    AuthTextInputField(
+                                        value = fullName,
+                                        onValueChange = { fullName = it },
+                                        placeholder = "Name (optional)",
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Words,
+                                            keyboardType = KeyboardType.Text,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        modifier = Modifier.testTag("auth_name_input")
+                                    )
+                                }
+
+                                val submitCredentials: () -> Unit = {
+                                    if (!isLoading) {
+                                        focusManager.clearFocus()
+                                        val trimmedEmail = email.trim()
+                                        when {
+                                            trimmedEmail.isEmpty() -> {
+                                                errorMessage = "Enter your email"
+                                            }
+                                            !isValidAuthEmail(trimmedEmail) -> {
+                                                errorMessage = "Enter a valid email"
+                                            }
+                                            password.isEmpty() -> {
+                                                errorMessage = "Enter your password"
+                                            }
+                                            isSignUp && password.length < 8 -> {
+                                                errorMessage = "Use at least 8 characters"
+                                            }
+                                            else -> {
+                                                errorMessage = null
+                                                statusMessage = null
+                                                isLoading = true
+                                                val handleResult: (String) -> Unit = { err ->
+                                                    isLoading = false
+                                                    errorMessage = sanitizeAuthErrorForUi(err)
+                                                }
+                                                if (isSignUp) {
+                                                    val optionalName = fullName.trim().ifBlank { null }
+                                                    if (onSignUpWithName != null) {
+                                                        onSignUpWithName(
+                                                            trimmedEmail,
+                                                            password,
+                                                            optionalName,
+                                                            handleResult
+                                                        )
+                                                    } else {
+                                                        onSignUp(trimmedEmail, password, handleResult)
+                                                    }
+                                                } else {
+                                                    onSignIn(trimmedEmail, password, handleResult)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                AuthPasswordField(
+                                    value = password,
+                                    onValueChange = {
+                                        password = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = "Password",
+                                    visible = showPassword,
+                                    onToggleVisibility = { showPassword = !showPassword },
+                                    isError = errorMessage != null && password.isEmpty(),
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = submitCredentials,
+                                    modifier = Modifier.testTag("auth_password_input")
+                                )
+
+                                if (isSignUp && password.isNotEmpty()) {
+                                    PasswordStrengthStrip(password = password)
+                                }
+
+                                if (!isSignUp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End
+                                    ) {
+                                        TextButton(
+                                            onClick = {
+                                                errorMessage = null
+                                                statusMessage = null
+                                                resetSent = false
+                                                mode = AuthScreenMode.FORGOT_PASSWORD
+                                            },
+                                            enabled = !isLoading,
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                        ) {
+                                            Text(
+                                                text = "Forgot password?",
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = AuthPulseAccent,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+
+                                statusMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = false)
+                                }
+                                errorMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = true)
+                                }
+
+                                AuthPrimaryButton(
+                                    text = if (isSignUp) "Create Account" else "Sign In",
+                                    loadingText = if (isSignUp) "Creating..." else "Signing in...",
+                                    isLoading = isLoading,
+                                    enabled = !isLoading,
+                                    modifier = Modifier.testTag("auth_submit_button"),
+                                    onClick = submitCredentials
+                                )
+
+                                if (isSignUp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = { openPolicy = PolicyDocumentType.PRIVACY },
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                        ) {
+                                            Text(
+                                                text = "Privacy Policy",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = AuthSecondaryInk,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                        Text(
+                                            text = "·",
+                                            color = AuthMutedInk,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                        TextButton(
+                                            onClick = { openPolicy = PolicyDocumentType.TERMS },
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                        ) {
+                                            Text(
+                                                text = "Terms of Use",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = AuthSecondaryInk,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
                             AuthScreenMode.FORGOT_PASSWORD -> {
-                                ForgotPasswordContent(
-                                    email = email,
-                                    onEmailChange = { email = it; rawErrorMessage = null },
-                                    isLoading = isLoading,
-                                    fieldColors = fieldColors,
-                                    onSendOtpSubmit = {
-                                        if (email.isBlank()) {
-                                            rawErrorMessage = "Please enter your registered email address."
-                                            return@ForgotPasswordContent
-                                        }
-                                        isLoading = true
-                                        rawErrorMessage = null
-                                        onSendResetOtp(email) { success, err ->
-                                            isLoading = false
-                                            if (success) {
-                                                successMessage = "Verification code sent! Please check your inbox."
-                                                mode = AuthScreenMode.VERIFY_OTP
-                                            } else {
-                                                rawErrorMessage = err ?: "Unable to send verification code. Try again."
+                                val focusManager = LocalFocusManager.current
+                                val sendReset: () -> Unit = {
+                                    if (!isLoading) {
+                                        focusManager.clearFocus()
+                                        val trimmed = email.trim()
+                                        if (!isValidAuthEmail(trimmed)) {
+                                            errorMessage = "Enter a valid email"
+                                        } else {
+                                            email = trimmed
+                                            errorMessage = null
+                                            isLoading = true
+                                            onSendResetOtp(trimmed) { success, err ->
+                                                isLoading = false
+                                                if (success) {
+                                                    resetSent = true
+                                                    errorMessage = null
+                                                } else {
+                                                    errorMessage = sanitizeAuthErrorForUi(err)
+                                                        ?: "Unable to send reset link"
+                                                }
                                             }
                                         }
-                                    },
-                                    onBackToSignIn = {
-                                        rawErrorMessage = null
-                                        successMessage = null
-                                        mode = AuthScreenMode.SIGN_IN
                                     }
-                                )
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(text = "Reset password")
+                                    AuthStepSubtitle(text = "Receive a 6-digit recovery code")
+                                }
+
+                                if (!resetSent) {
+                                    AuthEmailField(
+                                        value = email,
+                                        onValueChange = {
+                                            email = it
+                                            errorMessage = null
+                                        },
+                                        isError = errorMessage != null,
+                                        imeAction = ImeAction.Done,
+                                        onImeAction = sendReset
+                                    )
+
+                                    errorMessage?.let { msg ->
+                                        AuthFeedbackBanner(message = msg, isError = true)
+                                    }
+
+                                    AuthPrimaryButton(
+                                        text = "Send reset link",
+                                        loadingText = "Sending...",
+                                        isLoading = isLoading,
+                                        enabled = !isLoading,
+                                        onClick = sendReset
+                                    )
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = AuthSuccessGreen.copy(alpha = 0.08f),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            AuthSuccessGreen.copy(alpha = 0.25f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = AuthSuccessGreen,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Reset link sent",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = AuthSuccessGreen,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = email.trim(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = AuthSecondaryInk,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    AuthPrimaryButton(
+                                        text = "Enter verification code",
+                                        isLoading = false,
+                                        enabled = !isLoading,
+                                        onClick = {
+                                            otpCode = ""
+                                            errorMessage = null
+                                            resendSecondsLeft = 30
+                                            resendEpoch++
+                                            mode = AuthScreenMode.VERIFY_OTP
+                                        }
+                                    )
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            resetSent = false
+                                            errorMessage = null
+                                            mode = AuthScreenMode.SIGN_IN
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, AuthHairlineBorder),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                    ) {
+                                        Text(
+                                            text = "Back to Sign In",
+                                            color = AuthPrimaryInk,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
+
                             AuthScreenMode.VERIFY_OTP -> {
-                                VerifyOtpContent(
-                                    email = email,
-                                    otpDigits = otpDigits,
-                                    isLoading = isLoading,
-                                    onVerifySubmit = {
-                                        val code = otpDigits.joinToString("")
-                                        if (code.length < 6) {
-                                            rawErrorMessage = "Please enter the complete 6-digit verification code."
-                                            return@VerifyOtpContent
-                                        }
-                                        isLoading = true
-                                        rawErrorMessage = null
-                                        onVerifyOtp(email, code) { success, err ->
-                                            isLoading = false
-                                            if (success) {
-                                                successMessage = "Code verified successfully! Choose your new password."
-                                                mode = AuthScreenMode.RESET_PASSWORD
-                                            } else {
-                                                rawErrorMessage = err ?: "Invalid code. Please check and try again."
+                                val verifyOtp: () -> Unit = {
+                                    if (!isLoading) {
+                                        val cleanOtp = otpCode.filter(Char::isDigit)
+                                        if (cleanOtp.length != 6) {
+                                            errorMessage = "Enter 6-digit code"
+                                        } else {
+                                            errorMessage = null
+                                            isLoading = true
+                                            onVerifyOtp(email.trim(), cleanOtp) { success, err ->
+                                                isLoading = false
+                                                if (success) {
+                                                    password = ""
+                                                    confirmPassword = ""
+                                                    mode = AuthScreenMode.RESET_PASSWORD
+                                                } else {
+                                                    errorMessage = sanitizeAuthErrorForUi(err)
+                                                        ?: "Invalid code"
+                                                }
                                             }
                                         }
-                                    },
-                                    onResendCode = {
-                                        isLoading = true
-                                        onSendResetOtp(email) { success, _ ->
-                                            isLoading = false
-                                            if (success) {
-                                                successMessage = "A fresh code has been sent to your email."
-                                            }
-                                        }
-                                    },
-                                    onBackToForgot = {
-                                        rawErrorMessage = null
-                                        mode = AuthScreenMode.FORGOT_PASSWORD
                                     }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(text = "Verification code")
+                                    AuthStepSubtitle(
+                                        text = if (email.isNotBlank()) email.trim() else "Enter 6-digit code"
+                                    )
+                                }
+
+                                OtpDigitRow(
+                                    otp = otpCode,
+                                    onOtpChange = { raw ->
+                                        otpCode = raw.filter(Char::isDigit).take(6)
+                                        errorMessage = null
+                                    },
+                                    onDone = verifyOtp
                                 )
-                            }
-                            AuthScreenMode.RESET_PASSWORD -> {
-                                ResetPasswordContent(
-                                    newPassword = password,
-                                    onNewPasswordChange = { password = it; rawErrorMessage = null },
-                                    confirmPassword = confirmPassword,
-                                    onConfirmPasswordChange = { confirmPassword = it; rawErrorMessage = null },
-                                    passwordVisible = passwordVisible,
-                                    onTogglePasswordVisibility = { passwordVisible = !passwordVisible },
-                                    confirmPasswordVisible = confirmPasswordVisible,
-                                    onToggleConfirmPasswordVisibility = { confirmPasswordVisible = !confirmPasswordVisible },
+
+                                errorMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = true)
+                                }
+
+                                AuthPrimaryButton(
+                                    text = "Verify",
+                                    loadingText = "Verifying...",
                                     isLoading = isLoading,
-                                    fieldColors = fieldColors,
-                                    onResetSubmit = {
-                                        if (password.length < 6) {
-                                            rawErrorMessage = "Password must be at least 6 characters long."
-                                            return@ResetPasswordContent
+                                    enabled = !isLoading,
+                                    onClick = verifyOtp
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (resendSecondsLeft > 0) {
+                                        Text(
+                                            text = "Resend in ${resendSecondsLeft}s",
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontFeatureSettings = "tnum"
+                                            ),
+                                            color = AuthMutedInk,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    } else {
+                                        TextButton(
+                                            onClick = {
+                                                if (!isLoading) {
+                                                    isLoading = true
+                                                    errorMessage = null
+                                                    onSendResetOtp(email.trim()) { success, err ->
+                                                        isLoading = false
+                                                        if (success) {
+                                                            resendSecondsLeft = 30
+                                                            resendEpoch++
+                                                        } else {
+                                                            errorMessage = sanitizeAuthErrorForUi(err)
+                                                                ?: "Resend failed"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            enabled = !isLoading,
+                                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                        ) {
+                                            Text(
+                                                text = "Resend code",
+                                                color = AuthPulseAccent,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
                                         }
-                                        if (password != confirmPassword) {
-                                            rawErrorMessage = "Passwords do not match. Please verify."
-                                            return@ResetPasswordContent
-                                        }
-                                        isLoading = true
-                                        rawErrorMessage = null
-                                        onUpdatePassword(password) { success, err ->
-                                            isLoading = false
-                                            if (success) {
-                                                successMessage = "Password successfully reset! You can now sign in."
-                                                password = ""
-                                                confirmPassword = ""
-                                                mode = AuthScreenMode.SIGN_IN
-                                            } else {
-                                                rawErrorMessage = err ?: "Failed to reset password."
+                                    }
+                                }
+                            }
+
+                            AuthScreenMode.RESET_PASSWORD -> {
+                                val focusManager = LocalFocusManager.current
+                                val submitReset: () -> Unit = {
+                                    if (!isLoading) {
+                                        focusManager.clearFocus()
+                                        when {
+                                            password.length < 8 -> {
+                                                errorMessage = "Use at least 8 characters"
+                                            }
+                                            password != confirmPassword -> {
+                                                errorMessage = "Passwords don't match"
+                                            }
+                                            else -> {
+                                                errorMessage = null
+                                                isLoading = true
+                                                onUpdatePassword(password) { success, err ->
+                                                    isLoading = false
+                                                    if (success) {
+                                                        password = ""
+                                                        confirmPassword = ""
+                                                        statusMessage = "Password updated"
+                                                        mode = AuthScreenMode.SIGN_IN
+                                                    } else {
+                                                        errorMessage = sanitizeAuthErrorForUi(err)
+                                                            ?: "Password update failed"
+                                                    }
+                                                }
                                             }
                                         }
                                     }
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    AuthStepTitle(text = "Set new password")
+                                    AuthStepSubtitle(text = "Choose a strong password")
+                                }
+
+                                AuthPasswordField(
+                                    value = password,
+                                    onValueChange = {
+                                        password = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = "New password",
+                                    visible = showPassword,
+                                    onToggleVisibility = { showPassword = !showPassword },
+                                    isError = errorMessage != null && password.length < 8,
+                                    imeAction = ImeAction.Next,
+                                    onImeAction = {},
+                                    modifier = Modifier.testTag("reset_new_password_input")
+                                )
+
+                                if (password.isNotEmpty()) {
+                                    PasswordStrengthStrip(password = password)
+                                }
+
+                                AuthPasswordField(
+                                    value = confirmPassword,
+                                    onValueChange = {
+                                        confirmPassword = it
+                                        errorMessage = null
+                                    },
+                                    placeholder = "Confirm password",
+                                    visible = showConfirmPassword,
+                                    onToggleVisibility = {
+                                        showConfirmPassword = !showConfirmPassword
+                                    },
+                                    isError = errorMessage != null && password != confirmPassword,
+                                    imeAction = ImeAction.Done,
+                                    onImeAction = submitReset,
+                                    modifier = Modifier.testTag("reset_confirm_password_input")
+                                )
+
+                                errorMessage?.let { msg ->
+                                    AuthFeedbackBanner(message = msg, isError = true)
+                                }
+
+                                AuthPrimaryButton(
+                                    text = "Update password",
+                                    loadingText = "Updating...",
+                                    isLoading = isLoading,
+                                    enabled = !isLoading,
+                                    onClick = submitReset
                                 )
                             }
                         }
                     }
                 }
             }
-        }
-    }
-}
 
-// ---------------------------------------------------------------------------
-// Screen 1: Welcome / Splash Screen
-// ---------------------------------------------------------------------------
-@Composable
-private fun WelcomeContent(
-    onGetStarted: () -> Unit,
-    onSignIn: () -> Unit,
-    onGuestClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Your Health, Fully Private",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Track vitals, medications, hydration & clinical reports with 100% on-device encryption.",
-            fontSize = 14.sp,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            lineHeight = 20.sp,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-
-        Spacer(Modifier.height(28.dp))
-
-        // Feature highlights row
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            WelcomeHighlightRow(
-                icon = Icons.Default.Shield,
-                title = "Local-First Encryption",
-                subtitle = "Zero cloud leakage without explicit user consent"
-            )
-            WelcomeHighlightRow(
-                icon = Icons.Default.CheckCircle,
-                title = "Comprehensive Vitals & Meds",
-                subtitle = "Track blood pressure, daily doses, and sleep staging"
-            )
-        }
-
-        Spacer(Modifier.height(32.dp))
-
-        // Get Started Primary CTA
-        Button(
-            onClick = onGetStarted,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Get started with Pulse Health"
+            if (mode == AuthScreenMode.EMAIL ||
+                mode == AuthScreenMode.SIGN_IN ||
+                mode == AuthScreenMode.SIGN_UP
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth()) {
+                    AuthGuestButton(
+                        enabled = !isLoading,
+                        onClick = {
+                            errorMessage = null
+                            statusMessage = null
+                            onSignInAsGuest()
+                        }
+                    )
                 }
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Get Started", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
+    }
 
-        Spacer(Modifier.height(14.dp))
-
-        // Sign In Secondary
-        OutlinedButton(
-            onClick = onSignIn,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.5.dp, ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-        ) {
-            Text("I Already Have an Account", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = ForestEmerald)
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        // Guest local mode
-        TextButton(onClick = onGuestClick) {
-            Text(
-                text = "Continue as Guest (Local-Only)",
-                color = Muted,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
-            )
-        }
+    openPolicy?.let { doc ->
+        PolicyPreviewDialog(
+            document = doc,
+            onDismiss = { openPolicy = null }
+        )
     }
 }
 
 @Composable
-private fun WelcomeHighlightRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String
+private fun AuthStepTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineSmall.copy(
+            fontSize = 23.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.4).sp
+        ),
+        color = AuthPrimaryInk,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun AuthStepSubtitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = AuthSecondaryInk,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun AuthModeSegmentedToggle(
+    isSignUp: Boolean,
+    enabled: Boolean,
+    onSelectSignIn: () -> Unit,
+    onSelectSignUp: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(AuthCanvasBackground)
+            .border(1.dp, AuthHairlineBorder, RoundedCornerShape(12.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        SegmentedAuthOption(
+            label = "Sign In",
+            selected = !isSignUp,
+            enabled = enabled,
+            onClick = onSelectSignIn,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("auth_tab_sign_in")
+        )
+        SegmentedAuthOption(
+            label = "Create Account",
+            selected = isSignUp,
+            enabled = enabled,
+            onClick = onSelectSignUp,
+            modifier = Modifier
+                .weight(1f)
+                .testTag("auth_tab_create_account")
+        )
+    }
+}
+
+@Composable
+private fun SegmentedAuthOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFFF7FAF9),
-        border = BorderStroke(1.dp, Color(0xFFE4EDE9)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) AuthCardSurface else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, AuthHairlineBorder) else null,
+        shadowElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Surface(
-                shape = CircleShape,
-                color = ForestEmeraldLight,
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = ForestEmerald, modifier = Modifier.size(20.dp))
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = ForestEmeraldDark)
-                Text(subtitle, fontSize = 12.sp, color = Muted)
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (selected) AuthPrimaryInk else AuthSecondaryInk,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Screen 2: Sign in Your Account
-// ---------------------------------------------------------------------------
 @Composable
-private fun SignInContent(
+private fun EmailSummaryPill(
     email: String,
-    onEmailChange: (String) -> Unit,
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    passwordVisible: Boolean,
-    onTogglePasswordVisibility: () -> Unit,
-    rememberMe: Boolean,
-    onToggleRememberMe: (Boolean) -> Unit,
-    isLoading: Boolean,
-    fieldColors: androidx.compose.material3.TextFieldColors,
-    onForgotPasswordClick: () -> Unit,
-    onSignInSubmit: () -> Unit,
-    onGuestClick: () -> Unit,
-    onBiometricClick: () -> Unit = {},
-    onNavigateToSignUp: () -> Unit
+    enabled: Boolean,
+    onChangeClick: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(AuthCanvasBackground)
+            .border(1.dp, AuthHairlineBorder, RoundedCornerShape(12.dp))
+            .padding(start = 14.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Sign in Your Account",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
+            text = email,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = AuthPrimaryInk,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
-
-        Spacer(Modifier.height(24.dp))
-
-        // Email Field (Pill Shape with Soft Container)
-        OutlinedTextField(
-            value = email,
-            onValueChange = onEmailChange,
-            placeholder = { Text("Enter Your Email") },
-            label = { Text("Enter Your Email") },
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = ForestEmerald) },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // Password Field (Pill Shape)
-        OutlinedTextField(
-            value = password,
-            onValueChange = onPasswordChange,
-            placeholder = { Text("Enter Your Password") },
-            label = { Text("Enter Your Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = ForestEmerald) },
-            trailingIcon = {
-                IconButton(onClick = onTogglePasswordVisibility) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = Muted
-                    )
-                }
-            },
-            singleLine = true,
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onSignInSubmit() }),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(12.dp))
-
-        // Remember Me & Forgot Password Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        TextButton(
+            onClick = onChangeClick,
+            enabled = enabled,
+            modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onToggleRememberMe(!rememberMe) }
-                    .padding(vertical = 4.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (rememberMe) ForestEmerald else Color(0xFFF0F4F2),
-                    border = BorderStroke(1.dp, if (rememberMe) ForestEmerald else Color(0xFFCCD7D3)),
-                    modifier = Modifier.size(20.dp)
+            Text(
+                text = "Edit",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = AuthPulseAccent,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthEmailField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    isError: Boolean,
+    imeAction: ImeAction,
+    onImeAction: () -> Unit
+) {
+    AuthTextInputField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = "Email",
+        isError = isError,
+        trailingIcon = if (value.isNotEmpty()) {
+            {
+                IconButton(
+                    onClick = { onValueChange("") },
+                    modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
                 ) {
-                    if (rememberMe) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Clear email",
+                        tint = AuthSecondaryInk
+                    )
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Remember me",
-                    fontSize = 13.sp,
-                    color = ForestEmeraldDark,
-                    fontWeight = FontWeight.Medium
-                )
             }
-
-            TextButton(onClick = onForgotPasswordClick) {
-                Text(
-                    text = "Forgot Password?",
-                    fontSize = 13.sp,
-                    color = WarmAccent,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Sign In Action Button (Full Width Forest Emerald Pill)
-        Button(
-            onClick = onSignInSubmit,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Sign in to account"
-                }
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Signing In...", fontWeight = FontWeight.Bold, color = Color.White)
-            } else {
-                Text("Sign In", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        // Horizontal Divider "Or sign in with"
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8E6))
-            Text("  Or sign in with  ", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8E6))
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        // Social / Alternative Auth Buttons Row
-        SocialAuthButtonsRow(
-            onGoogleClick = { /* Handled via Google Auth / IDP */ },
-            onBiometricClick = onBiometricClick,
-            onGuestClick = onGuestClick
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // Full Local Guest Option
-        OutlinedButton(
-            onClick = onGuestClick,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            border = BorderStroke(1.dp, Color(0xFFD4E0DC))
-        ) {
-            Icon(Icons.Default.Shield, contentDescription = null, tint = ExerciseGreen, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "Continue as Guest (Local-Only)",
-                color = ForestEmeraldDark,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp
-            )
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        // Footer Switch to Sign Up
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text("Don't have an account? ", color = Muted, fontSize = 13.sp)
-            Text(
-                text = "Sign Up",
-                color = WarmAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onNavigateToSignUp() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-    }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Email,
+            imeAction = imeAction
+        ),
+        keyboardActions = KeyboardActions(
+            onNext = { onImeAction() },
+            onDone = { onImeAction() }
+        ),
+        modifier = Modifier.testTag("auth_email_input")
+    )
 }
 
-// ---------------------------------------------------------------------------
-// Screen 3: Create An Account
-// ---------------------------------------------------------------------------
 @Composable
-private fun SignUpContent(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    password: String,
-    onPasswordChange: (String) -> Unit,
-    confirmPassword: String,
-    onConfirmPasswordChange: (String) -> Unit,
-    passwordVisible: Boolean,
-    onTogglePasswordVisibility: () -> Unit,
-    confirmPasswordVisible: Boolean,
-    onToggleConfirmPasswordVisibility: () -> Unit,
-    agreeToTerms: Boolean,
-    onToggleAgreeToTerms: (Boolean) -> Unit,
-    isLoading: Boolean,
-    fieldColors: androidx.compose.material3.TextFieldColors,
-    onSignUpSubmit: () -> Unit,
-    onGuestClick: () -> Unit,
-    onBiometricClick: () -> Unit = {},
-    onNavigateToSignIn: () -> Unit
+private fun AuthTextInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Create An Account",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        maxLines = 1,
+        isError = isError,
+        trailingIcon = trailingIcon,
+        placeholder = {
+            Text(
+                text = placeholder,
+                color = AuthMutedInk,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = AuthPrimaryInk),
+        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AuthPrimaryInk,
+            unfocusedBorderColor = AuthHairlineBorder,
+            errorBorderColor = AuthErrorRed,
+            focusedContainerColor = AuthCanvasBackground,
+            unfocusedContainerColor = AuthCanvasBackground,
+            errorContainerColor = AuthCanvasBackground,
+            cursorColor = AuthPrimaryInk
         )
+    )
+}
 
-        Spacer(Modifier.height(24.dp))
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = onEmailChange,
-            placeholder = { Text("Enter Your Email") },
-            label = { Text("Enter Your Email") },
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = ForestEmerald) },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = onPasswordChange,
-            placeholder = { Text("Password (min 6 characters)") },
-            label = { Text("Password (min 6 characters)") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = ForestEmerald) },
-            trailingIcon = {
-                IconButton(onClick = onTogglePasswordVisibility) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = Muted
-                    )
-                }
-            },
-            singleLine = true,
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = confirmPassword,
-            onValueChange = onConfirmPasswordChange,
-            placeholder = { Text("Confirm Password") },
-            label = { Text("Confirm Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = ForestEmerald) },
-            trailingIcon = {
-                IconButton(onClick = onToggleConfirmPasswordVisibility) {
-                    Icon(
-                        imageVector = if (confirmPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",
-                        tint = Muted
-                    )
-                }
-            },
-            singleLine = true,
-            visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onSignUpSubmit() }),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        // Agree to Terms Row
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { onToggleAgreeToTerms(!agreeToTerms) }
-                .padding(vertical = 4.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (agreeToTerms) ForestEmerald else Color(0xFFF0F4F2),
-                border = BorderStroke(1.dp, if (agreeToTerms) ForestEmerald else Color(0xFFCCD7D3)),
-                modifier = Modifier.size(20.dp)
+@Composable
+private fun AuthPasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    visible: Boolean,
+    onToggleVisibility: () -> Unit,
+    isError: Boolean,
+    imeAction: ImeAction,
+    onImeAction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.fillMaxWidth(),
+        singleLine = true,
+        maxLines = 1,
+        isError = isError,
+        placeholder = {
+            Text(
+                text = placeholder,
+                color = AuthMutedInk,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            IconButton(
+                onClick = onToggleVisibility,
+                modifier = Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
             ) {
-                if (agreeToTerms) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    }
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = "I agree to the Health Privacy Policy & Terms",
-                fontSize = 12.sp,
-                color = ForestEmeraldDark,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = onSignUpSubmit,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Create new account"
-                }
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Creating Account...", fontWeight = FontWeight.Bold, color = Color.White)
-            } else {
-                Text("Sign Up", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8E6))
-            Text("  Or sign up with  ", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            HorizontalDivider(modifier = Modifier.weight(1f), color = Color(0xFFE2E8E6))
-        }
-
-        Spacer(Modifier.height(18.dp))
-
-        SocialAuthButtonsRow(
-            onGoogleClick = { /* Google sign up */ },
-            onBiometricClick = onBiometricClick,
-            onGuestClick = onGuestClick
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        OutlinedButton(
-            onClick = onGuestClick,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            border = BorderStroke(1.dp, Color(0xFFD4E0DC))
-        ) {
-            Icon(Icons.Default.Shield, contentDescription = null, tint = ExerciseGreen, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Continue as Guest (Local-Only)", color = ForestEmeraldDark, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text("Already have an account? ", color = Muted, fontSize = 13.sp)
-            Text(
-                text = "Sign In",
-                color = WarmAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onNavigateToSignIn() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Screen 4: Forgot Password
-// ---------------------------------------------------------------------------
-@Composable
-private fun ForgotPasswordContent(
-    email: String,
-    onEmailChange: (String) -> Unit,
-    isLoading: Boolean,
-    fieldColors: androidx.compose.material3.TextFieldColors,
-    onSendOtpSubmit: () -> Unit,
-    onBackToSignIn: () -> Unit
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Forgot Password",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Please enter your email address then you get a code in your email",
-            fontSize = 13.sp,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = onEmailChange,
-            placeholder = { Text("Enter Your Email") },
-            label = { Text("Enter Your Email") },
-            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null, tint = ForestEmerald) },
-            singleLine = true,
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onSendOtpSubmit() }),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(26.dp))
-
-        Button(
-            onClick = onSendOtpSubmit,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Send verification code"
-                }
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Sending Code...", fontWeight = FontWeight.Bold, color = Color.White)
-            } else {
-                Text("Send Code", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(26.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text("Remember your password? ", color = Muted, fontSize = 13.sp)
-            Text(
-                text = "Sign In",
-                color = WarmAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onBackToSignIn() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Screen 5: Verification Code (OTP)
-// ---------------------------------------------------------------------------
-@Composable
-private fun VerifyOtpContent(
-    email: String,
-    otpDigits: androidx.compose.runtime.snapshots.SnapshotStateList<String>,
-    isLoading: Boolean,
-    onVerifySubmit: () -> Unit,
-    onResendCode: () -> Unit,
-    onBackToForgot: () -> Unit
-) {
-    val focusRequesters = remember { List(6) { FocusRequester() } }
-    val focusManager = LocalFocusManager.current
-
-    LaunchedEffect(Unit) {
-        focusRequesters.firstOrNull()?.requestFocus()
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Verification Code",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "We sent a 6-digit code to your email address please check & enter your code",
-            fontSize = 13.sp,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-
-        Spacer(Modifier.height(28.dp))
-
-        // 6-digit OTP Box Inputs (Rounded Square Boxes)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (i in 0 until 6) {
-                OutlinedTextField(
-                    value = otpDigits[i],
-                    onValueChange = { value ->
-                        if (value.length <= 1) {
-                            otpDigits[i] = value
-                            if (value.isNotEmpty() && i < 5) {
-                                focusRequesters[i + 1].requestFocus()
-                            } else if (value.isNotEmpty() && i == 5) {
-                                focusManager.clearFocus()
-                            }
-                        }
+                Icon(
+                    imageVector = if (visible) {
+                        Icons.Rounded.VisibilityOff
+                    } else {
+                        Icons.Rounded.Visibility
                     },
+                    contentDescription = if (visible) "Hide password" else "Show password",
+                    tint = AuthSecondaryInk
+                )
+            }
+        },
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = AuthPrimaryInk),
+        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Password,
+            imeAction = imeAction
+        ),
+        keyboardActions = KeyboardActions(
+            onDone = { onImeAction() }
+        ),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AuthPrimaryInk,
+            unfocusedBorderColor = AuthHairlineBorder,
+            errorBorderColor = AuthErrorRed,
+            focusedContainerColor = AuthCanvasBackground,
+            unfocusedContainerColor = AuthCanvasBackground,
+            errorContainerColor = AuthCanvasBackground,
+            cursorColor = AuthPrimaryInk
+        )
+    )
+}
+
+@Composable
+private fun PasswordStrengthStrip(password: String) {
+    val strength = calculatePasswordStrength(password)
+    val label = when (strength) {
+        1 -> "Weak"
+        2 -> "Fair"
+        else -> "Strong"
+    }
+    val activeColor = when (strength) {
+        1 -> AuthErrorRed
+        2 -> AuthPulseAccent
+        else -> AuthSuccessGreen
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            for (step in 1..3) {
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(58.dp)
-                        .focusRequester(focusRequesters[i])
-                        .onKeyEvent { keyEvent ->
-                            if (keyEvent.key == Key.Backspace && otpDigits[i].isEmpty() && i > 0) {
-                                focusRequesters[i - 1].requestFocus()
-                                true
-                            } else false
-                        },
-                    textStyle = MaterialTheme.typography.titleLarge.copy(
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = ForestEmeraldDark
-                    ),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
-                        imeAction = if (i == 5) ImeAction.Done else ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { onVerifySubmit() }),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ForestEmerald,
-                        unfocusedBorderColor = Color(0xFFD4E0DC),
-                        focusedContainerColor = ForestEmeraldLight,
-                        unfocusedContainerColor = Color(0xFFF6F8F7),
-                        cursorColor = ForestEmerald
-                    )
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(if (step <= strength) activeColor else AuthHairlineBorder)
                 )
             }
         }
-
-        Spacer(Modifier.height(28.dp))
-
-        Button(
-            onClick = onVerifySubmit,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Verify authentication code"
-                }
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Verifying...", fontWeight = FontWeight.Bold, color = Color.White)
-            } else {
-                Text("Verify", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-            }
-        }
-
-        Spacer(Modifier.height(24.dp))
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text("Didn't receive the code? ", color = Muted, fontSize = 13.sp)
-            Text(
-                text = "Resend",
-                color = WarmAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable { onResendCode() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+            color = activeColor,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
-// ---------------------------------------------------------------------------
-// Screen 6: Reset Password
-// ---------------------------------------------------------------------------
 @Composable
-private fun ResetPasswordContent(
-    newPassword: String,
-    onNewPasswordChange: (String) -> Unit,
-    confirmPassword: String,
-    onConfirmPasswordChange: (String) -> Unit,
-    passwordVisible: Boolean,
-    onTogglePasswordVisibility: () -> Unit,
-    confirmPasswordVisible: Boolean,
-    onToggleConfirmPasswordVisibility: () -> Unit,
-    isLoading: Boolean,
-    fieldColors: androidx.compose.material3.TextFieldColors,
-    onResetSubmit: () -> Unit
+private fun OtpDigitRow(
+    otp: String,
+    onOtpChange: (String) -> Unit,
+    onDone: () -> Unit
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Reset Password",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = ForestEmeraldDark,
-            textAlign = TextAlign.Center,
-            letterSpacing = (-0.5).sp
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "At least 8 characters with uppercase and lowercase letters",
-            fontSize = 13.sp,
-            color = Muted,
-            textAlign = TextAlign.Center,
-            lineHeight = 19.sp,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        OutlinedTextField(
-            value = newPassword,
-            onValueChange = onNewPasswordChange,
-            placeholder = { Text("Enter New Password") },
-            label = { Text("Enter New Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = ForestEmerald) },
-            trailingIcon = {
-                IconButton(onClick = onTogglePasswordVisibility) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                        tint = Muted
-                    )
-                }
-            },
-            singleLine = true,
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        OutlinedTextField(
-            value = confirmPassword,
-            onValueChange = onConfirmPasswordChange,
-            placeholder = { Text("Confirm New Password") },
-            label = { Text("Confirm New Password") },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, tint = ForestEmerald) },
-            trailingIcon = {
-                IconButton(onClick = onToggleConfirmPasswordVisibility) {
-                    Icon(
-                        imageVector = if (confirmPasswordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",
-                        tint = Muted
-                    )
-                }
-            },
-            singleLine = true,
-            visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            shape = RoundedCornerShape(24.dp),
-            colors = fieldColors,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onResetSubmit() }),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-        // Dynamic Password Strength Meter
-        val strength = remember(newPassword) {
-            when {
-                newPassword.length >= 8 && newPassword.any { it.isUpperCase() } && newPassword.any { it.isDigit() } -> 3
-                newPassword.length >= 6 -> 2
-                newPassword.isNotEmpty() -> 1
-                else -> 0
-            }
-        }
-
-        if (newPassword.isNotEmpty()) {
+    BasicTextField(
+        value = otp,
+        onValueChange = onOtpChange,
+        singleLine = true,
+        textStyle = TextStyle(color = Color.Transparent),
+        cursorBrush = SolidColor(Color.Transparent),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Number,
+            imeAction = ImeAction.Done
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("otp_code_input")
+            .semantics { contentDescription = "Verification code" },
+        decorationBox = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                for (s in 1..3) {
+                for (index in 0 until 6) {
+                    val digit = otp.getOrNull(index)?.toString().orEmpty()
+                    val isFocused = otp.length == index || (otp.length == 6 && index == 5)
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(4.dp)
-                            .padding(horizontal = 2.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                when {
-                                    s <= strength && strength == 3 -> ExerciseGreen
-                                    s <= strength && strength == 2 -> WarmOrange
-                                    s <= strength -> MaterialTheme.colorScheme.error
-                                    else -> Color(0xFFE2E8E6)
-                                }
-                            )
-                    )
+                            .height(52.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AuthCanvasBackground)
+                            .border(
+                                width = if (isFocused) 1.5.dp else 1.dp,
+                                color = if (isFocused) AuthPrimaryInk else AuthHairlineBorder,
+                                shape = RoundedCornerShape(12.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = digit.ifEmpty { "·" },
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = if (digit.isNotEmpty()) AuthPrimaryInk else AuthMutedInk,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = when (strength) {
-                    3 -> "Strong password"
-                    2 -> "Fair password (add numbers/capitals)"
-                    else -> "Weak password"
-                },
-                fontSize = 11.sp,
-                color = when (strength) {
-                    3 -> ExerciseGreen
-                    2 -> WarmOrange
-                    else -> MaterialTheme.colorScheme.error
-                },
-                modifier = Modifier.align(Alignment.Start)
-            )
         }
+    )
+}
 
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = onResetSubmit,
-            enabled = !isLoading,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = ForestEmerald),
+@Composable
+private fun AuthFeedbackBanner(
+    message: String,
+    isError: Boolean
+) {
+    val tint = if (isError) AuthErrorRed else AuthSuccessGreen
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = tint.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.25f))
+    ) {
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = "Save new password"
-                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Updating Password...", fontWeight = FontWeight.Bold, color = Color.White)
-            } else {
-                Text("Reset Password", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            Icon(
+                imageVector = if (isError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = tint,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoogleContinueButton(
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = AuthCardSurface,
+            contentColor = AuthPrimaryInk
+        ),
+        border = BorderStroke(1.dp, AuthHairlineBorder),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            GoogleMarkIcon(modifier = Modifier.size(18.dp))
+            Text(
+                text = "Continue with Google",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                color = AuthPrimaryInk,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoogleMarkIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeWidth = size.minDimension * 0.18f
+        val inset = strokeWidth / 2f
+        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+        val topLeft = Offset(inset, inset)
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 155f,
+            sweepAngle = 60f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 45f,
+            sweepAngle = 110f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -15f,
+            sweepAngle = 65f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = stroke
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.52f, size.height * 0.5f),
+            end = Offset(size.width - inset * 0.4f, size.height * 0.5f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+@Composable
+private fun AuthPrimaryButton(
+    text: String,
+    isLoading: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    loadingText: String = text,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = AuthPrimaryInk,
+            contentColor = Color.White,
+            disabledContainerColor = AuthPrimaryInk.copy(alpha = 0.55f),
+            disabledContentColor = Color.White.copy(alpha = 0.9f)
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    ) {
+        if (isLoading) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = Color.White,
+                    strokeWidth = 2.dp
+                )
+                Text(
+                    text = loadingText,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                leadingIcon?.invoke()
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Social Auth Buttons Row (Google, Biometric/Passkey, Local-Only)
-// ---------------------------------------------------------------------------
 @Composable
-private fun SocialAuthButtonsRow(
-    onGoogleClick: () -> Unit,
-    onBiometricClick: () -> Unit,
-    onGuestClick: () -> Unit
+private fun AuthGuestButton(
+    enabled: Boolean,
+    onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
     ) {
-        // Google Button
-        Surface(
-            shape = CircleShape,
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8E6)),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable { onGoogleClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = "G",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF4285F4)
-                )
-            }
-        }
-
-        Spacer(Modifier.width(20.dp))
-
-        // Biometric / Passkey Button
-        Surface(
-            shape = CircleShape,
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8E6)),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable { onBiometricClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Fingerprint,
-                    contentDescription = "Sign in with Biometrics or Passkey",
-                    tint = ForestEmerald,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-
-        Spacer(Modifier.width(20.dp))
-
-        // Privacy Guest Shield Button
-        Surface(
-            shape = CircleShape,
-            color = Color.White,
-            border = BorderStroke(1.dp, Color(0xFFE2E8E6)),
-            shadowElevation = 1.dp,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable { onGuestClick() }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = "Local Guest Session",
-                    tint = ExerciseGreen,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
+        Text(
+            text = "Continue as Guest",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+            color = AuthSecondaryInk,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

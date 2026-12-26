@@ -5,13 +5,14 @@ import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.pulsehealth.app.ui.theme.ExerciseGreen
-import com.pulsehealth.app.ui.theme.PulsePink
+import com.pulsehealth.app.ui.auth.AuthPrimaryInk
+import com.pulsehealth.app.ui.auth.AuthPulseAccent
+import com.pulsehealth.app.ui.auth.AuthSuccessGreen
 import com.pulsehealth.app.ui.theme.StandCyan
-import com.pulsehealth.app.ui.theme.WarmOrange
 import com.pulsehealth.app.ui.theme.WaterBlue
 
 enum class ProfileSection(
@@ -20,34 +21,40 @@ enum class ProfileSection(
     val icon: ImageVector,
     val accentColor: Color
 ) {
+    PERSONAL_INFO(
+        title = "Personal Profile",
+        subtitle = "Name, body metrics & units",
+        icon = Icons.Default.Person,
+        accentColor = AuthPulseAccent
+    ),
     ACCOUNT(
         title = "Account & Cloud Sync",
-        subtitle = "Supabase cloud backup, auth & multi-device sync",
+        subtitle = "Cloud sync & session",
         icon = Icons.Default.CloudDone,
-        accentColor = PulsePink
+        accentColor = AuthPrimaryInk
     ),
     HEALTH_CONNECT(
         title = "Health Connect & Sensors",
-        subtitle = "Android permissions, data sources & water write-back",
+        subtitle = "Permissions & water write-back",
         icon = Icons.Default.MonitorHeart,
         accentColor = StandCyan
     ),
     NOTIFICATIONS(
         title = "Hydration Reminders",
-        subtitle = "Local alerts, reminder intervals & quiet hours",
+        subtitle = "Local alerts & quiet hours",
         icon = Icons.Default.NotificationsActive,
         accentColor = WaterBlue
     ),
     DATA_PRIVACY(
         title = "Data Vault & Privacy",
-        subtitle = "JSON export, on-device encryption & local wipe",
+        subtitle = "Biometric lock, export & wipe",
         icon = Icons.Default.Lock,
-        accentColor = ExerciseGreen
+        accentColor = AuthSuccessGreen
     ),
     PREFERENCES(
         title = "Preferences & About",
-        subtitle = "Simulated demo mode, version & licenses",
+        subtitle = "Demo mode, goals & app info",
         icon = Icons.Default.Tune,
-        accentColor = WarmOrange
+        accentColor = AuthPulseAccent
     )
 }

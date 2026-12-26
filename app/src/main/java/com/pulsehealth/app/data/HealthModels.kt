@@ -116,8 +116,29 @@ data class DashboardUiState(
     val isOnline: Boolean = true,
     val biometricLockEnabled: Boolean = false,
     val biometricLockTimeoutSeconds: Long = 0L,
-    val isAppUnlocked: Boolean = true
+    val isAppUnlocked: Boolean = true,
+    val profileDisplayName: String? = null,
+    val birthDateIso: String? = null,
+    val assignedSex: String? = null,
+    val heightCm: Double? = null,
+    val weightKg: Double? = null,
+    val useMetricUnits: Boolean = true,
+    val consentAcceptedAtMillis: Long? = null,
+    val marketingOptIn: Boolean = false
 ) {
+    val effectiveDisplayName: String?
+        get() = currentUser
+            ?.takeIf { !it.isAnonymous }
+            ?.displayName
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: profileDisplayName?.trim()?.takeIf { it.isNotEmpty() }
+
+    val hasPersonalProfile: Boolean
+        get() = heightCm != null ||
+            weightKg != null ||
+            !birthDateIso.isNullOrBlank() ||
+            !assignedSex.isNullOrBlank()
     val healthConnectAvailable: Boolean
         get() = healthConnectAvailability == HealthConnectAvailability.AVAILABLE
 

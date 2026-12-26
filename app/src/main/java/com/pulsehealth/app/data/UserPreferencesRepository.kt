@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,6 +36,14 @@ class UserPreferencesRepository(
         val quietHoursEndHour = intPreferencesKey("quiet_hours_end_hour")
         val biometricLockEnabled = booleanPreferencesKey("biometric_lock_enabled")
         val biometricLockTimeoutSeconds = longPreferencesKey("biometric_lock_timeout_seconds")
+        val profileDisplayName = stringPreferencesKey("profile_display_name")
+        val birthDateIso = stringPreferencesKey("birth_date_iso")
+        val assignedSex = stringPreferencesKey("assigned_sex")
+        val heightCm = doublePreferencesKey("height_cm")
+        val weightKg = doublePreferencesKey("weight_kg")
+        val useMetricUnits = booleanPreferencesKey("use_metric_units")
+        val consentAcceptedAtMillis = longPreferencesKey("consent_accepted_at_millis")
+        val marketingOptIn = booleanPreferencesKey("marketing_opt_in")
     }
 
     override val hiddenCards: Flow<Set<String>> =
@@ -78,6 +87,30 @@ class UserPreferencesRepository(
 
     override val biometricLockTimeoutSeconds: Flow<Long> =
         context.userDataStore.data.map { it[Keys.biometricLockTimeoutSeconds] ?: 0L }
+
+    override val profileDisplayName: Flow<String?> =
+        context.userDataStore.data.map { it[Keys.profileDisplayName] }
+
+    override val birthDateIso: Flow<String?> =
+        context.userDataStore.data.map { it[Keys.birthDateIso] }
+
+    override val assignedSex: Flow<String?> =
+        context.userDataStore.data.map { it[Keys.assignedSex] }
+
+    override val heightCm: Flow<Double?> =
+        context.userDataStore.data.map { it[Keys.heightCm] }
+
+    override val weightKg: Flow<Double?> =
+        context.userDataStore.data.map { it[Keys.weightKg] }
+
+    override val useMetricUnits: Flow<Boolean> =
+        context.userDataStore.data.map { it[Keys.useMetricUnits] ?: true }
+
+    override val consentAcceptedAtMillis: Flow<Long?> =
+        context.userDataStore.data.map { it[Keys.consentAcceptedAtMillis] }
+
+    override val marketingOptIn: Flow<Boolean> =
+        context.userDataStore.data.map { it[Keys.marketingOptIn] ?: false }
 
     override suspend fun toggleCard(id: String): Unit = withContext(ioDispatcher) {
         val canonical = FavoriteCardId.normalize(id)
@@ -162,6 +195,54 @@ class UserPreferencesRepository(
             preferences[Keys.biometricLockTimeoutSeconds] = seconds.coerceAtLeast(0L)
         }
     }
+
+    override suspend fun savePersonalProfile(
+        displayName: String?,
+        birthDateIso: String?,
+        assignedSex: String?,
+        heightCm: Double?,
+        weightKg: Double?
+    ): Unit = withContext(ioDispatcher) {
+        if (heightCm != null) {
+            require(heightCm in 50.0..280.0) { "Height must be between 50 and 280 cm" }
+        }
+        if (weightKg != null) {
+            require(weightKg in 20.0..500.0) { "Weight must be between 20 and 500 kg" }
+        }
+        context.userDataStore.edit { preferences ->
+            val trimmedName = displayName?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedName != null) preferences[Keys.profileDisplayName] = trimmedName
+            else preferences.remove(Keys.profileDisplayName)
+
+            val trimmedDob = birthDateIso?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedDob != null) preferences[Keys.birthDateIso] = trimmedDob
+            else preferences.remove(Keys.birthDateIso)
+
+            val trimmedSex = assignedSex?.trim()?.takeIf { it.isNotEmpty() }
+            if (trimmedSex != null) preferences[Keys.assignedSex] = trimmedSex
+            else preferences.remove(Keys.assignedSex)
+
+            if (heightCm != null) preferences[Keys.heightCm] = heightCm
+            else preferences.remove(Keys.heightCm)
+
+            if (weightKg != null) preferences[Keys.weightKg] = weightKg
+            else preferences.remove(Keys.weightKg)
+        }
+    }
+
+    override suspend fun setUseMetricUnits(useMetric: Boolean): Unit = withContext(ioDispatcher) {
+        context.userDataStore.edit { preferences ->
+            preferences[Keys.useMetricUnits] = useMetric
+        }
+    }
+
+    override suspend fun recordConsent(acceptedAtMillis: Long, marketingOptIn: Boolean): Unit =
+        withContext(ioDispatcher) {
+            context.userDataStore.edit { preferences ->
+                preferences[Keys.consentAcceptedAtMillis] = acceptedAtMillis
+                preferences[Keys.marketingOptIn] = marketingOptIn
+            }
+        }
 
     override suspend fun clearAllPreferences(): Unit = withContext(ioDispatcher) {
         context.userDataStore.edit { preferences ->

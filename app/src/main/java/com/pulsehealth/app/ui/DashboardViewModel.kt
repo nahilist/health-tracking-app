@@ -230,6 +230,17 @@ class DashboardViewModel(
         val sleepGoalMinutes: Long = 480L
     )
 
+    private data class PersonalProfileState(
+        val displayName: String? = null,
+        val birthDateIso: String? = null,
+        val assignedSex: String? = null,
+        val heightCm: Double? = null,
+        val weightKg: Double? = null,
+        val useMetricUnits: Boolean = true,
+        val consentAcceptedAtMillis: Long? = null,
+        val marketingOptIn: Boolean = false
+    )
+
     private data class PreferencesState(
         val hiddenCards: Set<String>,
         val goals: GoalsState = GoalsState(),
@@ -245,7 +256,8 @@ class DashboardViewModel(
         val lastCloudSyncedEpochMillis: Long? = null,
         val cloudSyncError: String? = null,
         val reminderSettings: ReminderSettings = ReminderSettings(),
-        val isOnline: Boolean = true
+        val isOnline: Boolean = true,
+        val personalProfile: PersonalProfileState = PersonalProfileState()
     )
 
     private val goalsFlow = combine(
@@ -291,6 +303,35 @@ class DashboardViewModel(
         flags to reminders
     }
 
+    private val bodyMetricsFlow = combine(
+        preferencesRepository.profileDisplayName,
+        preferencesRepository.birthDateIso,
+        preferencesRepository.assignedSex,
+        preferencesRepository.heightCm,
+        preferencesRepository.weightKg
+    ) { name, dob, sex, height, weight ->
+        PersonalProfileState(
+            displayName = name,
+            birthDateIso = dob,
+            assignedSex = sex,
+            heightCm = height,
+            weightKg = weight
+        )
+    }
+
+    private val personalProfileFlow = combine(
+        bodyMetricsFlow,
+        preferencesRepository.useMetricUnits,
+        preferencesRepository.consentAcceptedAtMillis,
+        preferencesRepository.marketingOptIn
+    ) { profile, useMetric, consentAt, marketing ->
+        profile.copy(
+            useMetricUnits = useMetric,
+            consentAcceptedAtMillis = consentAt,
+            marketingOptIn = marketing
+        )
+    }
+
     private val accountAndCloudFlow = combine(
         authRepository.authState,
         authRepository.currentUser,
@@ -310,9 +351,11 @@ class DashboardViewModel(
         preferencesRepository.hiddenCards,
         goalsFlow,
         preferencesRepository.syncWaterToHealthConnect,
-        appAndReminderFlow,
+        combine(appAndReminderFlow, personalProfileFlow) { appRem, profile -> appRem to profile },
         accountAndCloudFlow
-    ) { hidden, goals, syncWater, (flags, reminders), account ->
+    ) { hidden, goals, syncWater, appAndProfile, account ->
+        val (appRem, profile) = appAndProfile
+        val (flags, reminders) = appRem
         PreferencesState(
             hiddenCards = hidden,
             goals = goals,
@@ -328,7 +371,8 @@ class DashboardViewModel(
             lastCloudSyncedEpochMillis = account.lastCloudSyncedEpochMillis,
             cloudSyncError = account.cloudSyncError,
             reminderSettings = reminders,
-            isOnline = account.isOnline
+            isOnline = account.isOnline,
+            personalProfile = profile
         )
     }
 
@@ -425,7 +469,15 @@ class DashboardViewModel(
             isOnline = pref.isOnline,
             biometricLockEnabled = pref.biometricLockEnabled,
             biometricLockTimeoutSeconds = pref.biometricLockTimeoutSeconds,
-            isAppUnlocked = pref.isAppUnlocked
+            isAppUnlocked = pref.isAppUnlocked,
+            profileDisplayName = pref.personalProfile.displayName,
+            birthDateIso = pref.personalProfile.birthDateIso,
+            assignedSex = pref.personalProfile.assignedSex,
+            heightCm = pref.personalProfile.heightCm,
+            weightKg = pref.personalProfile.weightKg,
+            useMetricUnits = pref.personalProfile.useMetricUnits,
+            consentAcceptedAtMillis = pref.personalProfile.consentAcceptedAtMillis,
+            marketingOptIn = pref.personalProfile.marketingOptIn
         )
     }.stateIn(
         viewModelScope,
@@ -465,6 +517,29 @@ class DashboardViewModel(
         refreshPermissionsAndSync()
         observeNetworkConnectivity()
         observeBiometricLockPreference()
+        ensureRemindersScheduledOnLaunch()
+    }
+
+    private fun ensureRemindersScheduledOnLaunch() {
+        viewModelScope.launch {
+            if (preferencesRepository.remindersEnabled.first()) {
+                rescheduleReminders()
+            }
+        }
+    }
+
+    private suspend fun rescheduleReminders() {
+        val interval = preferencesRepository.reminderIntervalHours.first()
+        val quietStart = preferencesRepository.quietHoursStartHour.first()
+        val quietEnd = preferencesRepository.quietHoursEndHour.first()
+        reminderScheduler.scheduleReminders(
+            ReminderSettings(
+                enabled = true,
+                intervalHours = interval,
+                quietHoursStartHour = quietStart,
+                quietHoursEndHour = quietEnd
+            )
+        )
     }
 
     private fun observeBiometricLockPreference() {
@@ -909,8 +984,13 @@ class DashboardViewModel(
         onResult(result)
     }
 
-    fun signUpWithEmail(email: String, password: String, onResult: (AuthResult) -> Unit = {}) = viewModelScope.launch {
-        val result = authRepository.signUpWithEmail(email, password)
+    fun signUpWithEmail(
+        email: String,
+        password: String,
+        displayName: String? = null,
+        onResult: (AuthResult) -> Unit = {}
+    ) = viewModelScope.launch {
+        val result = authRepository.signUpWithEmail(email, password, displayName)
         if (result is AuthResult.Success) {
             syncRepository.schedulePeriodicSync()
             syncRepository.sync()
@@ -955,8 +1035,7 @@ class DashboardViewModel(
     fun setRemindersEnabled(enabled: Boolean) = viewModelScope.launch {
         preferencesRepository.setRemindersEnabled(enabled)
         if (enabled) {
-            val interval = preferencesRepository.reminderIntervalHours.first()
-            reminderScheduler.scheduleReminders(interval)
+            rescheduleReminders()
         } else {
             reminderScheduler.cancelReminders()
         }
@@ -964,19 +1043,51 @@ class DashboardViewModel(
 
     fun setReminderIntervalHours(hours: Int) = viewModelScope.launch {
         preferencesRepository.setReminderIntervalHours(hours)
-        if (uiState.value.remindersEnabled) {
-            reminderScheduler.scheduleReminders(hours)
+        if (preferencesRepository.remindersEnabled.first()) {
+            rescheduleReminders()
         }
     }
 
     fun setQuietHours(startHour: Int, endHour: Int) = viewModelScope.launch {
         preferencesRepository.setQuietHours(startHour, endHour)
+        if (preferencesRepository.remindersEnabled.first()) {
+            rescheduleReminders()
+        }
     }
 
     fun sendTestReminder(context: Context) = viewModelScope.launch {
         val todayWater = hydrationRepository.todayWaterLiters.first()
         val goal = preferencesRepository.waterGoalLiters.first()
         NotificationHelper.showHydrationReminder(context, todayWater, goal)
+    }
+
+    fun savePersonalProfile(
+        displayName: String?,
+        birthDateIso: String?,
+        assignedSex: String?,
+        heightCm: Double?,
+        weightKg: Double?
+    ) = viewModelScope.launch {
+        runCatching {
+            preferencesRepository.savePersonalProfile(
+                displayName = displayName,
+                birthDateIso = birthDateIso,
+                assignedSex = assignedSex,
+                heightCm = heightCm,
+                weightKg = weightKg
+            )
+        }
+    }
+
+    fun setUseMetricUnits(useMetric: Boolean) = viewModelScope.launch {
+        preferencesRepository.setUseMetricUnits(useMetric)
+    }
+
+    fun recordConsent(marketingOptIn: Boolean = false) = viewModelScope.launch {
+        preferencesRepository.recordConsent(
+            acceptedAtMillis = System.currentTimeMillis(),
+            marketingOptIn = marketingOptIn
+        )
     }
 
     fun addTrustedContact(

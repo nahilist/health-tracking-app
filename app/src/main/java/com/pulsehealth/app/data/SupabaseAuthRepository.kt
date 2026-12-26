@@ -78,8 +78,14 @@ class SupabaseAuthRepository(
             MODE_AUTHENTICATED -> {
                 val userId = prefs.getString(KEY_USER_ID, null)
                 val userEmail = prefs.getString(KEY_USER_EMAIL, null)
+                val userName = prefs.getString(KEY_USER_NAME, null)
                 if (userId != null && userEmail != null) {
-                    val user = AuthUser(id = userId, email = userEmail, displayName = userEmail.substringBefore("@"), isAnonymous = false)
+                    val user = AuthUser(
+                        id = userId,
+                        email = userEmail,
+                        displayName = userName?.takeIf { it.isNotBlank() } ?: userEmail.substringBefore("@"),
+                        isAnonymous = false
+                    )
                     _currentUser.value = user
                     _authState.value = AuthState.Authenticated(user)
                 } else {
@@ -105,13 +111,20 @@ class SupabaseAuthRepository(
         return null
     }
 
-    private fun handleSuccessfulAuth(email: String, remoteUserId: String? = null): AuthResult.Success {
+    private fun handleSuccessfulAuth(
+        email: String,
+        remoteUserId: String? = null,
+        displayName: String? = null
+    ): AuthResult.Success {
         val trimmedEmail = email.trim()
+        val resolvedName = displayName?.trim()?.takeIf { it.isNotBlank() }
+            ?: prefs.getString(KEY_USER_NAME, null)?.takeIf { it.isNotBlank() }
+            ?: trimmedEmail.substringBefore("@")
         val userId = remoteUserId ?: UUID.nameUUIDFromBytes(trimmedEmail.toByteArray()).toString()
         val user = AuthUser(
             id = userId,
             email = trimmedEmail,
-            displayName = trimmedEmail.substringBefore("@"),
+            displayName = resolvedName,
             isAnonymous = false
         )
         persistSession(MODE_AUTHENTICATED, user)
@@ -142,7 +155,14 @@ class SupabaseAuthRepository(
         }
     }
 
-    override suspend fun signUpWithEmail(email: String, password: String): AuthResult = withContext(ioDispatcher) {
+    override suspend fun signUpWithEmail(email: String, password: String): AuthResult =
+        signUpWithEmail(email, password, null)
+
+    override suspend fun signUpWithEmail(
+        email: String,
+        password: String,
+        displayName: String?
+    ): AuthResult = withContext(ioDispatcher) {
         val validationError = validateCredentials(email, password)
         if (validationError != null) return@withContext AuthResult.Error(validationError)
 
@@ -155,12 +175,12 @@ class SupabaseAuthRepository(
                     this.password = password
                 }
                 val remoteUser = client.auth.currentUserOrNull()
-                handleSuccessfulAuth(trimmedEmail, remoteUser?.id)
+                handleSuccessfulAuth(trimmedEmail, remoteUser?.id, displayName)
             } catch (e: Exception) {
                 AuthResult.Error(sanitizeAuthError(e, "Registration failed. Please check your details."), e)
             }
         } else {
-            handleSuccessfulAuth(trimmedEmail)
+            handleSuccessfulAuth(trimmedEmail, displayName = displayName)
         }
     }
 
@@ -305,6 +325,7 @@ class SupabaseAuthRepository(
             .putString(KEY_AUTH_MODE, mode)
             .putString(KEY_USER_ID, user.id)
             .putString(KEY_USER_EMAIL, user.email)
+            .putString(KEY_USER_NAME, user.displayName)
             .apply()
     }
 
@@ -313,6 +334,7 @@ class SupabaseAuthRepository(
             .remove(KEY_AUTH_MODE)
             .remove(KEY_USER_ID)
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_USER_NAME)
             .apply()
     }
 
@@ -324,6 +346,7 @@ class SupabaseAuthRepository(
         private const val KEY_AUTH_MODE = "auth_mode"
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_EMAIL = "user_email"
+        private const val KEY_USER_NAME = "user_name"
 
         const val MODE_GUEST = "GUEST"
         const val MODE_AUTHENTICATED = "AUTHENTICATED"
