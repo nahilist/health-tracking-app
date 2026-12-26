@@ -10,9 +10,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,15 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pulsehealth.app.data.DashboardUiState
@@ -57,11 +57,10 @@ import com.pulsehealth.app.data.HealthConnectAvailability
 import com.pulsehealth.app.ui.components.AuthDialog
 import com.pulsehealth.app.ui.components.HealthCard
 import com.pulsehealth.app.ui.components.HealthConnectRationaleDialog
-import com.pulsehealth.app.ui.theme.ActivityGradient
+import com.pulsehealth.app.ui.theme.DeepCharcoal
 import com.pulsehealth.app.ui.theme.ExerciseGreen
 import com.pulsehealth.app.ui.theme.Muted
 import com.pulsehealth.app.ui.theme.PulsePink
-import com.pulsehealth.app.ui.theme.StandCyan
 import com.pulsehealth.app.ui.theme.WarmOrange
 import com.pulsehealth.app.ui.theme.WaterBlue
 
@@ -105,7 +104,6 @@ fun ProfileScreen(
         }
     }
 
-    // Intercept hardware / system back navigation when drilled into a section
     BackHandler(enabled = selectedSection != null) {
         selectedSection = null
     }
@@ -171,8 +169,7 @@ fun ProfileScreen(
                 ProfileHubContent(
                     state = state,
                     onBack = onBack,
-                    onOpenSection = { targetSection -> selectedSection = targetSection },
-                    onOpenAuth = launchAuth
+                    onOpenSection = { targetSection -> selectedSection = targetSection }
                 )
             }
         }
@@ -215,14 +212,13 @@ fun ProfileScreen(
 private fun ProfileHubContent(
     state: DashboardUiState,
     onBack: () -> Unit,
-    onOpenSection: (ProfileSection) -> Unit,
-    onOpenAuth: () -> Unit
+    onOpenSection: (ProfileSection) -> Unit
 ) {
     val user = state.currentUser
     val isSignedIn = user != null && !user.isAnonymous
 
     Column(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
@@ -230,36 +226,50 @@ private fun ProfileHubContent(
             .wrapContentWidth(Alignment.CenterHorizontally)
             .widthIn(max = 840.dp)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Hub Top Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp)
+            ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to dashboard")
             }
             Spacer(Modifier.width(4.dp))
-            Text("Profile & Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Profile & Settings",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = DeepCharcoal,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
         }
 
-        // Hero Profile Card
         HealthCard(
-            Modifier
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
+                .defaultMinSize(minHeight = 76.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .clickable { onOpenSection(ProfileSection.ACCOUNT) }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Surface(
                     shape = CircleShape,
                     color = if (isSignedIn) ExerciseGreen.copy(alpha = 0.12f) else PulsePink.copy(alpha = 0.12f),
-                    modifier = Modifier.size(56.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -267,118 +277,108 @@ private fun ProfileHubContent(
                                 (user.email?.firstOrNull() ?: 'U').uppercaseChar().toString()
                             } else "G",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            color = if (isSignedIn) ExerciseGreen else PulsePink
+                            fontSize = 20.sp,
+                            color = if (isSignedIn) ExerciseGreen else PulsePink,
+                            maxLines = 1
                         )
                     }
                 }
 
-                Spacer(Modifier.width(16.dp))
-
-                Column(Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .widthIn(min = 0.dp)
+                ) {
                     Text(
                         text = if (isSignedIn) (user.email ?: user.displayName ?: "User") else "Local Guest Vault",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp
+                        fontSize = 17.sp,
+                        color = DeepCharcoal,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(3.dp))
+                    val vaultSubtitle = if (isSignedIn) {
+                        val freshness = state.cloudFreshnessLabel
+                        if (freshness != null) "Cloud Synced · $freshness" else "Cloud Synced"
+                    } else {
+                        "On-device · Encrypted"
+                    }
                     StatusDotBadge(
-                        label = if (isSignedIn) "Cloud Synced · Supabase" else "100% On-Device · Encrypted",
+                        label = vaultSubtitle,
                         color = if (isSignedIn) ExerciseGreen else WarmOrange
                     )
-                    if (isSignedIn && state.cloudFreshnessLabel != null) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Last synced: ${state.cloudFreshnessLabel}",
-                            color = Muted,
-                            fontSize = 11.sp
-                        )
-                    }
                 }
 
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = null,
-                    tint = Muted.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp)
+                    tint = Muted.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .align(Alignment.CenterVertically)
                 )
             }
         }
 
-        // Security & Health Ribbon
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HealthCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Text("Streak", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "${state.streakInfo.currentStreakDays}d 🔥",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
-
-            HealthCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Text("Storage", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Room v1",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
-
-            HealthCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Text("Vault", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Keystore",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-            }
+            ProfileStatCard(
+                label = "Streak",
+                value = "${state.streakInfo.currentStreakDays}d",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+            ProfileStatCard(
+                label = "Storage",
+                value = "Room v1",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
+            ProfileStatCard(
+                label = "Vault",
+                value = "Keystore",
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            )
         }
 
-        // Dedicated Settings Sections (Grouped Card Architecture)
         Column {
             Text(
-                "PREFERENCES & SYSTEM",
+                text = "SETTINGS",
                 color = Muted,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp,
+                maxLines = 1,
                 modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
             )
 
             HealthCard(
-                Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp)
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(0.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Account Section Tile
                 SettingsTile(
                     section = ProfileSection.ACCOUNT,
-                    statusLabel = if (isSignedIn) "Connected" else "Guest",
+                    statusLabel = if (isSignedIn) "Synced" else "Guest",
                     statusColor = if (isSignedIn) ExerciseGreen else WarmOrange,
                     onClick = { onOpenSection(ProfileSection.ACCOUNT) }
                 )
 
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 72.dp)
+                    color = Color(0xFFEEF1F4),
+                    modifier = Modifier.padding(start = 66.dp)
                 )
 
-                // Health Connect Section Tile
                 SettingsTile(
                     section = ProfileSection.HEALTH_CONNECT,
                     statusLabel = when (state.healthConnectAvailability) {
@@ -395,11 +395,10 @@ private fun ProfileHubContent(
                 )
 
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 72.dp)
+                    color = Color(0xFFEEF1F4),
+                    modifier = Modifier.padding(start = 66.dp)
                 )
 
-                // Notifications Section Tile
                 SettingsTile(
                     section = ProfileSection.NOTIFICATIONS,
                     statusLabel = if (state.remindersEnabled) "${state.reminderIntervalHours}h" else "Off",
@@ -408,11 +407,10 @@ private fun ProfileHubContent(
                 )
 
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 72.dp)
+                    color = Color(0xFFEEF1F4),
+                    modifier = Modifier.padding(start = 66.dp)
                 )
 
-                // Data Privacy Section Tile
                 SettingsTile(
                     section = ProfileSection.DATA_PRIVACY,
                     statusLabel = "AES-256",
@@ -421,11 +419,10 @@ private fun ProfileHubContent(
                 )
 
                 HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(start = 72.dp)
+                    color = Color(0xFFEEF1F4),
+                    modifier = Modifier.padding(start = 66.dp)
                 )
 
-                // Preferences & About Section Tile
                 SettingsTile(
                     section = ProfileSection.PREFERENCES,
                     statusLabel = if (state.isDemoMode) "Demo" else "v1.0.0",
@@ -435,6 +432,39 @@ private fun ProfileHubContent(
             }
         }
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun ProfileStatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    HealthCard(
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(12.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            color = Muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = value,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = DeepCharcoal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
