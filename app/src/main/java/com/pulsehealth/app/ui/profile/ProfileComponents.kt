@@ -6,11 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -18,7 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,14 +26,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pulsehealth.app.ui.theme.DeepCharcoal
 import com.pulsehealth.app.ui.theme.Muted
 
 @Composable
@@ -50,18 +51,33 @@ fun ProfileSectionHeader(
     ) {
         IconButton(
             onClick = onBack,
-            modifier = Modifier.semantics {
-                role = Role.Button
-                contentDescription = "Navigate back to Profile Hub"
-            }
+            modifier = Modifier
+                .size(48.dp)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "Navigate back to Profile Hub"
+                }
         ) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
         }
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = title,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = DeepCharcoal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             if (subtitle != null) {
-                Text(subtitle, color = Muted, fontSize = 12.sp)
+                Text(
+                    text = subtitle,
+                    color = Muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -76,70 +92,78 @@ fun SettingsTile(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = "${section.title}. ${section.subtitle}. ${statusLabel ?: ""}"
+                contentDescription = if (statusLabel != null) {
+                    "${section.title}, $statusLabel"
+                } else {
+                    section.title
+                }
             }
     ) {
         Surface(
             shape = CircleShape,
             color = section.accentColor.copy(alpha = 0.12f),
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(38.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = section.icon,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(19.dp),
                     tint = section.accentColor
                 )
             }
         }
 
-        Spacer(Modifier.width(14.dp))
-
-        Column(Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(min = 0.dp)
+        ) {
             Text(
                 text = section.title,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
-            )
-            Text(
-                text = section.subtitle,
-                color = Muted,
-                fontSize = 11.sp,
-                lineHeight = 15.sp
+                fontSize = 15.sp,
+                color = DeepCharcoal,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         if (statusLabel != null) {
-            Spacer(Modifier.width(8.dp))
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = statusColor.copy(alpha = 0.12f)
+                color = statusColor.copy(alpha = 0.12f),
+                modifier = Modifier.align(Alignment.CenterVertically)
             ) {
                 Text(
                     text = statusLabel,
                     color = statusColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
         }
 
-        Spacer(Modifier.width(8.dp))
-
         Icon(
             imageVector = Icons.Default.ChevronRight,
             contentDescription = null,
-            tint = Muted.copy(alpha = 0.5f),
-            modifier = Modifier.size(18.dp)
+            tint = Muted.copy(alpha = 0.55f),
+            modifier = Modifier
+                .size(18.dp)
+                .align(Alignment.CenterVertically)
         )
     }
 }
@@ -164,7 +188,10 @@ fun StatusDotBadge(
             text = label,
             color = color,
             fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -16,6 +16,7 @@ import com.pulsehealth.app.ui.browse.BrowseScreen
 import com.pulsehealth.app.ui.components.BiometricLockOverlay
 import com.pulsehealth.app.ui.detail.DetailScreen
 import com.pulsehealth.app.ui.navigation.TopLevelDestination
+import com.pulsehealth.app.ui.profile.ProfileScreen
 import com.pulsehealth.app.ui.sharing.AddTrustedRecipientContent
 import com.pulsehealth.app.ui.sharing.SharingScreen
 import com.pulsehealth.app.ui.summary.LogHydrationBottomSheet
@@ -282,5 +283,30 @@ class ResponsiveLayoutAuditTest {
         composeTestRule.onNodeWithText("Add Contact").assertIsDisplayed()
         composeTestRule.onNodeWithText("Export Report").assertIsDisplayed()
         composeTestRule.onNodeWithText("No active shares").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp")
+    fun compactPhone_profileScreen_rendersWithoutClipping() {
+        composeTestRule.setContent {
+            PulseTheme {
+                ProfileScreen(
+                    state = DashboardUiState(),
+                    onBack = {},
+                    onConnect = {},
+                    onSync = {},
+                    onToggleDemo = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Profile & Settings").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Local Guest Vault").assertIsDisplayed()
+        composeTestRule.onNodeWithText("On-device · Encrypted").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Streak").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Storage").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Vault").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Account & Cloud Sync").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Health Connect & Sensors").assertIsDisplayed()
     }
 }
