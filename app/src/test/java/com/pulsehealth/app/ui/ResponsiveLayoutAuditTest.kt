@@ -233,6 +233,7 @@ class ResponsiveLayoutAuditTest {
         composeTestRule.onNodeWithContentDescription("Activity category").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Vitals category").assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription("Sleep category").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Hydration category").assertIsDisplayed()
     }
 
     @Test
